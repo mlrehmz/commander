@@ -49,3 +49,6 @@ The repository includes a small, source-audited, agent-annotated training pilot.
 not provide a full independent evaluation dataset.
 
 Project documentation is maintained in this repository.
+
+The repository includes a small, source-audited, agent-annotated training pilot. It does
+not provide a full independent evaluation dataset.
