@@ -38,9 +38,13 @@ uv run --group research python -m helpcat.experiment train-crf
 ```
 
 The last command requires the complete manifest and a passed assembler gate. For
-exploratory CRF parsing, use `--engine crf --model PATH --policy POLICY.json`; the
-policy must explicitly be experimental (`calibrated: false`) and name engine `crf`. No
-model weights are bundled. Runtime rules do not import CRF or neural libraries.
-Calibrated release artifacts will need a separate validated loader.
+exploratory CRF or neural parsing, use `--engine crf` or `--engine neural` with `--model
+PATH --policy POLICY.json`; the policy must explicitly be experimental (`calibrated:
+false`) and name engine `crf` or `neural` as selected. No trained weights are bundled.
+Runtime rules do not import CRF or neural libraries. Calibrated release artifacts will
+need a separate validated loader.
+
+The repository includes a small, source-audited, agent-annotated training pilot. It does
+not provide a full independent evaluation dataset.
 
 Project documentation is maintained in this repository.
