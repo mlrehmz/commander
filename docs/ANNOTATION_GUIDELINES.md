@@ -42,3 +42,21 @@ values, and exact evidence. It reports disagreements but does not adjudicate the
 Record source-based decisions before marking references adjudicated. Identity fields
 cannot prove that a pass was blind; that remains an audit responsibility. Adjudicated
 references are training-pilot material, not human gold or final evaluation data.
+
+## Source audit and evidence fidelity
+
+Prepare annotation packets with the public annotation command. Keep primary and
+blind drafts separate, record each source-based adjudication, and bind decisions
+to the exact draft hashes. Preserve original drafts.
+
+The pilot exposed alias spans that match `-q` inside `--quiet` rather than the
+separately printed `-q`. Substring fidelity is necessary but insufficient: use
+`audit_catalog` for token boundaries, transformations and provenance. Delimited literal
+defaults/choices can be annotated directly as strings. `None` as printed is distinct
+from unknown. Bracketed pipe alternatives leave value arity unknown without formatter
+knowledge. Wrapped description normalization collapses all whitespace, not just
+newlines. Keep exact literals and discontinuous spans.
+
+Source-audit hashes and annotation-packet hashes prevent changed data from
+reusing an older approval. Evaluation data requires an independent source audit
+and frozen splits.

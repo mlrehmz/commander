@@ -1,8 +1,8 @@
 # HelpCat
 
-Experimental evidence-based parsing of **supplied CLI help**. This is the first
-implementation phase of [the research protocol](docs/SPEC.md), not a completed model
-comparison. See [comparison status](docs/COMPARISON.md) for remaining gates.
+Experimental evidence-based parsing of **supplied CLI help**. This implements the parser
+and training-pilot stages of [the research protocol](docs/SPEC.md); the full model See
+the comparison report for methods and documented results.md) for remaining gates.
 
 Python 3.13 and uv are required.
 
@@ -32,6 +32,7 @@ interpretation and use an empty canonical text plus a diagnostic.
 
 ```sh
 make check                         # Tests, properties, style, manifest validation
+make synthetic-diagnostic              # Training-only regression report; no qualification
 make assembler-gate                
 make final-evaluation              
 uv run --group research python -m helpcat.experiment train-crf

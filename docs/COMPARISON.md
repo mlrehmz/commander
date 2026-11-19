@@ -1,9 +1,13 @@
-# Evaluation methods
+# Development evaluation methods and results
 
-Evaluate line labels and assembled catalog records separately. Reference-label
-assembly isolates parser and evidence handling from model predictions. Use source
-audits, leakage groups, frozen splits, calibration, and independent evaluation
-before making accuracy claims. Synthetic examples test implementation behavior.
-They do not estimate performance on unseen command-line tools.
+The training pilot used separate primary and blind agent annotations, source
+adjudication, and a source-only audit. Its results describe parser development
+and do not establish performance on unseen tools.
 
-See [the experiment protocol](PREREGISTRATION.md) for metrics and selection rules.
+[Training-pilot diagnostics](PILOT_DIAGNOSTIC.json) recover all 290 advertised flag
+spellings and all 205 alias groups with both reference labels and rules labels, with
+zero flagged evidence-audit issues. These examples were used to fix the assembler: the
+result is a regression check, not a generalization estimate or a passed development
+gate. It does not evaluate other catalog fields, model gains, confidence intervals or
+resource limits. No engine qualifies for release.
+
