@@ -1,0 +1,3 @@
+Usage: helpecho [OPTIONS]
+Options:
+  -s, --silent  Print nothing.

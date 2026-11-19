@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "require_source_audit": true,
+  "entries": [
+    {
+      "id": "helpecho-example",
+      "project": "helpecho",
+      "leakage_group": "helpecho",
+      "family": "synthetic",
+      "split": "train",
+      "input": "help.txt",
+      "annotation": "reference.json",
+      "source_audit": "audit.json",
+      "source_audit_sha256": "5e9947c44848af8eb15c1e085c4d6d7f417d2872c76e0570eb01aed01a5ab5a1",
+      "raw_sha256": "098a5cb5c551792cbf6c7f883a3c445e08b7ff1679d748296d93eb39a05a0247",
+      "command_path": [
+        "helpecho"
+      ],
+      "tool_version": "1.0",
+      "source_url": "https://example.invalid/helpecho",
+      "license_evidence": "original synthetic example",
+      "locale": "C.UTF-8",
+      "terminal_width": 80,
+      "synthetic": true
+    }
+  ]
+}

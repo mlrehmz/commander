@@ -1,0 +1,21 @@
+{
+  "audit_version": 1,
+  "no_model_predictions_used": true,
+  "auditor": "fixture",
+  "producer": "human",
+  "page": {
+    "id": "helpecho-example",
+    "canonical_sha256": "098a5cb5c551792cbf6c7f883a3c445e08b7ff1679d748296d93eb39a05a0247",
+    "adjudicated_packet_sha256": "804af378053d4287ac475c7f4f7ab2579cd18bbf2f3ba33b5fa785cb87cebe2e",
+    "remaining_source_evidence_omissions_detected": false,
+    "findings": [],
+    "checks": {
+      "packet_validation": "pass",
+      "evidence_bounds_and_literal_fidelity": "pass",
+      "alias_token_boundaries": "pass",
+      "transformations_and_provenance": "pass",
+      "explicit_declarations_and_advertised_entries": "pass",
+      "all_line_labels_and_final_empty_line": "pass"
+    }
+  }
+}

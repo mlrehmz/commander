@@ -1,0 +1,89 @@
+{
+  "canonical_sha256": "098a5cb5c551792cbf6c7f883a3c445e08b7ff1679d748296d93eb39a05a0247",
+  "annotator": "fixture",
+  "producer": "human",
+  "adjudicated": true,
+  "labels": [
+    "usage",
+    "section_heading",
+    "option_declaration",
+    "blank"
+  ],
+  "notes": [],
+  "reference": {
+    "schema_version": "1.0",
+    "command_path": [
+      "helpecho"
+    ],
+    "source": {
+      "raw_sha256": "098a5cb5c551792cbf6c7f883a3c445e08b7ff1679d748296d93eb39a05a0247",
+      "canonical_sha256": "098a5cb5c551792cbf6c7f883a3c445e08b7ff1679d748296d93eb39a05a0247",
+      "canonical_text": "Usage: helpecho [OPTIONS]\nOptions:\n  -s, --silent  Print nothing.\n",
+      "normalization_version": "1.0",
+      "capture_metadata": {}
+    },
+    "flags": [
+      {
+        "aliases": [
+          {
+            "value": "-s",
+            "literal": "-s",
+            "evidence": [
+              {
+                "line": 3,
+                "start": 2,
+                "end": 4
+              }
+            ],
+            "rule": "identity",
+            "provenance": "direct"
+          },
+          {
+            "value": "--silent",
+            "literal": "--silent",
+            "evidence": [
+              {
+                "line": 3,
+                "start": 6,
+                "end": 14
+              }
+            ],
+            "rule": "identity",
+            "provenance": "direct"
+          }
+        ],
+        "metavar": null,
+        "arity": null,
+        "takes_value": null,
+        "required_presence": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "description": {
+          "value": "Print nothing.",
+          "literal": "Print nothing.",
+          "evidence": [
+            {
+              "line": 3,
+              "start": 16,
+              "end": 30
+            }
+          ],
+          "rule": "identity",
+          "provenance": "direct"
+        },
+        "selection_score": 1.0
+      }
+    ],
+    "subcommands": [],
+    "positionals": [],
+    "status": "ok",
+    "diagnostics": [],
+    "engine": {
+      "name": "rules",
+      "version": "rules-2",
+      "threshold": 0.0,
+      "calibrated": false
+    }
+  }
+}
