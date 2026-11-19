@@ -10,3 +10,5 @@ artifacts/
 .helpcat-cache/
 # Local research data and generated evaluation artifacts are excluded.
 .helpcat-heldout/
+
+/PROGRESS.md
