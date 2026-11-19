@@ -23,3 +23,22 @@ tool_version, source_url, license_evidence, locale, terminal_width, and syntheti
 are relative to the manifest directory, inside corpus/. Document missing capture
 metadata explicitly as null. Project identity must be stable across forks and template
 descendants; put those in one leakage group.
+
+## Source-only packet workflow
+
+Prepare each pass separately, with a distinct annotator. The preparer never loads a
+tagger or fills labels or reference records. Start the blind pass from the capture, not
+from the primary packet. Set `blind: true` on that separate packet.
+
+```sh
+uv run python -m helpcat.annotation prepare corpus/intake/hatch-root.txt \
+  --command hatch --annotator reviewer-id --producer human --output /tmp/hatch-review.json
+uv run python -m helpcat.annotation compare \
+  corpus/annotations/primary/hatch-root.json /tmp/hatch-review.json
+```
+
+The comparison checks source and scope, distinct identities, labels, complete record
+values, and exact evidence. It reports disagreements but does not adjudicate them.
+Record source-based decisions before marking references adjudicated. Identity fields
+cannot prove that a pass was blind; that remains an audit responsibility. Adjudicated
+references are training-pilot material, not human gold or final evaluation data.
