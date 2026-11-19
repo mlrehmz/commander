@@ -1,6 +1,8 @@
 # HelpCat
 
-**HelpCat turns CLI help text into structured, traceable JSON.** It extracts options and advertised commands while preserving the exact source evidence for every field. It processes only text you supply; it never runs the documented command.
+**Turning command-line help into evidence-backed structured data.**
+
+Command-line help is a convenient interface for people, but its layouts vary across tools and versions. Downstream software often needs the same information in a consistent form—and a parser that guesses from prose or runs the documented program is hard to trust. HelpCat explores a safer, auditable path: extract a catalog from help text supplied by the caller, and retain the exact evidence behind each result.
 
 ## Try it
 
@@ -13,29 +15,62 @@ Usage: demo [OPTIONS]
 
 Options: -v, --verbose Show progress. DEMO ```
 
-The CLI prints a JSON catalog to stdout. The verbose flag includes its aliases and source evidence (line 4, the exact character span containing `-v, --verbose`). You can also parse a saved help file or query a catalog:
+The CLI writes a validated JSON catalog to stdout and diagnostics to stderr. Every source-derived field carries an evidence span, extraction rule and provenance. Lines are one-based; columns are zero-based, half-open Unicode character offsets.
+
+Parse a saved help page or query a catalog:
 
 ```sh
 uv run helpcat parse help.txt --command tar
 uv run helpcat query catalog.json --flag=-x
 ```
 
-## Python API
+Use the library directly:
 
 ```python
 from helpcat import ParserEngine, parse_help
 
-engine = ParserEngine() # Reuse the engine for multiple help pages. catalog =
-parse_help( "Options:\n -v, --verbose Show progress.\n", command_path=("demo",),
-engine=engine, ) ```
+engine = ParserEngine() # Reuse for multiple pages. catalog = parse_help( "Options:\n
+-v, --verbose Show progress.\n", command_path=("demo",), engine=engine, ) ```
 
-## What it returns
+## What we are building
 
-Catalogs include flags, advertised commands, source metadata and diagnostics. Each extracted field carries its value, literal text, evidence span, extraction rule and provenance. Lines are one-based; columns are zero-based, half-open Unicode character offsets. Unknown values stay null rather than being inferred from descriptions. Query results distinguish `found`, `not_found` and `ambiguous`.
+The goal is to test whether learned line classification can improve option extraction over deterministic rules while preserving high precision, useful coverage and auditable evidence. Both rules and learned taggers feed one shared assembler, so differences in line labeling do not change how aliases, values, descriptions and source spans become catalog records.
 
-The default rules engine handles common help layouts. Optional CRF and neural engines are experimental; their policies must say `calibrated: false`. No trained model weights are included. See the [semantic rules](docs/SEMANTIC_RULES.md) and [architecture](docs/ARCHITECTURE.md) for details.
+The project documents comparisons of a rules baseline, a CRF, and a compact CPU neural
+tagger. See the comparison report for methods and results.
 
-## Engineering highlights
+## What is implemented
+
+- Python library, stdin/file CLI, and catalog query interface. - Versioned JSON Schema
+with evidence and provenance validation. - Deterministic parser for common layouts,
+including wrapped entries and descriptions, grouped aliases, metavariables, and direct
+literal defaults/choices. - Optional CRF and CPU neural research paths using the same
+assembler; feature cache and resumable checkpoints are implemented. - Hash-bound corpus
+admission, source-audited pilot annotations, and constrained offline collection tooling.
+- Locked Python dependencies and a development check suite.
+
+## Reproduce the checks
+
+For the regular CLI, install only the runtime dependencies:
+
+```sh
+uv sync --locked
+```
+
+For the test and research environment, including the CPU-only PyTorch dependency:
+
+```sh
+uv sync --locked --all-groups
+make check
+```
+
+`make check` runs Ruff, the test suite, and corpus-manifest validation. Dependency groups and collection-only setup are documented in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). `uv.lock` pins resolved versions and artifact hashes.
+
+The training-pilot diagnostic can be reproduced separately:
+
+```sh
+make synthetic-diagnostic
+```
 
 The repository includes a small, source-audited, agent-annotated training pilot. It does
 not provide a full independent evaluation dataset.
@@ -44,13 +79,14 @@ not provide a full independent evaluation dataset.
 
 Development measurements in this repository are descriptive; they do not establish independent evaluation or release accuracy. The documentation records the methods, data limitations, and results.
 
-## Development
+## Dependency groups
 
-```sh
-make check
-make synthetic-diagnostic
-make assembler-gate       
-make final-evaluation     
-```
+| Install profile | Contents | Use |
+| --- | --- | --- |
+| Runtime | `jsonschema` | CLI and library |
+| `dev` | `pytest`, `hypothesis`, `ruff` | Tests and style checks |
+| `research` | `python-crfsuite` | CRF experiments |
+| `neural` | CPU `torch` | Neural experiments |
+| Collection | Separately hash-locked in `collection/requirements.lock` | Container-based data collection only |
 
-The experiment tooling is described in the [preregistration](docs/PREREGISTRATION.md), [annotation guidelines](docs/ANNOTATION_GUIDELINES.md), [datasheet](docs/DATASHEET.md) and [model card](docs/MODEL_CARD.md).
+See [dependency details](docs/DEPENDENCIES.md) for the lockfile, optional tools and license metadata.
