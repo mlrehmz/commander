@@ -1,6 +1,6 @@
 # HelpCat
 
-HelpCat extracts structured options and commands from CLI help text that you provide. It keeps evidence spans so each extracted value can be traced back to the original text. It does not execute the command being documented.
+**HelpCat turns CLI help text into structured, traceable JSON.** It extracts options and advertised commands while preserving the exact source evidence for every field. It processes only text you supply; it never runs the documented command.
 
 ## Try it
 
@@ -34,6 +34,11 @@ engine=engine, ) ```
 Catalogs include flags, advertised commands, source metadata and diagnostics. Each extracted field carries its value, literal text, evidence span, extraction rule and provenance. Lines are one-based; columns are zero-based, half-open Unicode character offsets. Unknown values stay null rather than being inferred from descriptions. Query results distinguish `found`, `not_found` and `ambiguous`.
 
 The default rules engine handles common help layouts. Optional CRF and neural engines are experimental; their policies must say `calibrated: false`. No trained model weights are included. See the [semantic rules](docs/SEMANTIC_RULES.md) and [architecture](docs/ARCHITECTURE.md) for details.
+
+## Engineering highlights
+
+The repository includes a small, source-audited, agent-annotated training pilot. It does
+not provide a full independent evaluation dataset.
 
 ## Research scope and limitations
 
