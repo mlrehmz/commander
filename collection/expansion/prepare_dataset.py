@@ -34,6 +34,7 @@ def digest(path):
 
 
 def receipt_paths(root, splits):
+    # Held-out payloads stay unopened during routine development inventory runs.
     paths = sorted((root / "corpus/intake").glob("*.receipt.json"))
     paths += sorted((root / "corpus/intake/expansion").glob("*/*.receipt.json"))
     if set(splits) & {"cobra_test", "clap_test"}:

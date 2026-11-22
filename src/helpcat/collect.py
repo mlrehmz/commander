@@ -15,6 +15,7 @@ import uuid
 
 
 def build_command(runtime, image, command, *, name=None):
+    # Only the reviewed plan supplies argv; captured help is never executable input.
     if not re.fullmatch(r"(?:sha256:|[^\s]+@sha256:)[a-f0-9]{64}", image):
         raise ValueError("collection image requires an immutable digest")
     if not command or any(not isinstance(arg, str) or "\0" in arg for arg in command):
