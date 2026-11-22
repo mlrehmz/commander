@@ -152,6 +152,13 @@ blank
 other
 ```
 
+For wrapped declarations, the first option line is `option_declaration`. A later line
+that prints another option name and its description is also `option_declaration`; use
+`option_continuation` when it continues declaration syntax without printing a new option
+name. Description-only wraps are `description_continuation`. A listed finite set of
+command names is a subcommand declaration even if the formatter places it under a
+positional arguments heading; do not count those names again as positionals.
+
 Use declaration labels for mixed declaration/description lines; the assembler handles their internal structure.
 
 Annotate both line labels and complete reference records, including alias grouping, command scope, evidence, and semantic uncertainty.

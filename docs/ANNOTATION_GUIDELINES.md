@@ -10,12 +10,21 @@ Record complete catalogs with exact evidence, explicit alias groups and supplied
 scope. Unknown fields remain null. Never fill uncertainty from a model. The reference
 field must pass validate_catalog. Record canonical_sha256, labels, reference, annotator,
 producer (human or agent), adjudicated, blind_pass identity, and adjudication notes. A
-blind pass must not see initial labels or predictions. Pilot ten difficult pages;
-double-annotate >=20% of projects; audit independently of predictions. No silver
-references in evaluation. No human-gold claims for agent annotations. Validate rendered
-synthetic spans before accepting them; synthetic examples and descendants belong only in
-training. Freeze test manifests after adjudication and retain hashes. Corpus validation
-does not replace this audit.
+blind pass must not see initial labels or predictions.
+
+For a wrapped option declaration, label its first physical line `option_declaration`. A
+later line that prints another option name and its description is also
+`option_declaration`; use `option_continuation` when it continues declaration syntax
+without a new option name. Lines that continue only the description use
+`description_continuation`. A finite set of command names remains a
+`subcommand_declaration` even when a formatter prints it under “positional arguments”;
+do not duplicate that set as positionals.
+
+Pilot ten difficult pages; double-annotate >=20% of projects; audit independently of
+predictions. No silver references in evaluation. No human-gold claims for agent
+annotations. Validate rendered synthetic spans before accepting them; synthetic examples
+and descendants belong only in training. Freeze test manifests after adjudication and
+retain hashes. Corpus validation does not replace this audit.
 
 Create positional records from explicit argument or positional declaration sections and
 rows. Usage syntax alone is not enough: its placeholders can be grammar, subcommand, or
