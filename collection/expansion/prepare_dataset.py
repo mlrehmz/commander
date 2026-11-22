@@ -33,8 +33,8 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def receipt_paths(root, splits):
-    # Held-out payloads stay unopened during routine development inventory runs.
+def receipt_paths(root, splits, assignments):
+    # Read receipts first so payloads from unselected splits remain unopened.
     paths = sorted((root / "corpus/intake").glob("*.receipt.json"))
     paths += sorted((root / "corpus/intake/expansion").glob("*/*.receipt.json"))
     if set(splits) & {"cobra_test", "clap_test"}:
@@ -42,7 +42,14 @@ def receipt_paths(root, splits):
             split = family + "_test"
             if split in splits:
                 paths += sorted((root / ".helpcat-heldout" / family).glob("*.receipt.json"))
-    return paths
+    selected = []
+    for path in paths:
+        project = load(path).get("project")
+        if project not in assignments:
+            continue
+        if assignments[project] in splits:
+            selected.append(path)
+    return selected
 
 
 def main(argv=None):
@@ -70,7 +77,7 @@ def main(argv=None):
         for item in load(plan)["captures"]:
             captures.append(item)
     planned = {item["id"]: item for item in captures}
-    receipts = receipt_paths(ROOT, args.splits)
+    receipts = receipt_paths(ROOT, args.splits, assignments)
     for path in receipts:
         stored = load(path)
         item = {**planned.get(stored["id"], {}), **stored}
@@ -78,8 +85,6 @@ def main(argv=None):
         if digest(capture) != item["sha256"]:
             raise ValueError(f"Capture differs from its receipt: {capture.name}")
         project = item["project"]
-        if assignments[project] not in args.splits:
-            continue
         tokens = re.findall(r"[\w-]+", capture.read_text(encoding="utf-8").casefold())
         shingles[project] = set(zip(tokens, tokens[1:], tokens[2:], tokens[3:], tokens[4:]))
         family = item.get("family", "unknown")
