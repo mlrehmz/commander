@@ -49,7 +49,9 @@ including wrapped entries and descriptions, grouped aliases, metavariables, and 
 literal defaults/choices. - Optional CRF and CPU neural research paths using the same
 assembler; feature cache and resumable checkpoints are implemented. - Hash-bound corpus
 admission, source-audited pilot annotations, and constrained offline collection tooling.
-- Locked Python dependencies and a development check suite.
+- Explicit untrusted-data policy, capture receipt contract, content-hash lineage,
+split/leakage checks, and source/license admission gates. - Locked Python dependencies
+and a development check suite.
 
 ## Reproduce the checks
 
