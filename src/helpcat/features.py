@@ -15,9 +15,11 @@ FEATURE_CONFIG = {
     "tab_width": 8,
 }
 NUMERIC_WIDTH = 10
+WINDOW_SIZE = 256
+WINDOW_OVERLAP = 32
 
 
-def windows(length, *, size=256, overlap=32):
+def windows(length, *, size=WINDOW_SIZE, overlap=WINDOW_OVERLAP):
     if length < 0 or not 0 <= overlap < size:
         raise ValueError("invalid window geometry")
     return [(start, min(length, start + size)) for start in range(0, length, size - overlap)]

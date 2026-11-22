@@ -1,8 +1,12 @@
 """Development gates. Final evaluation is deliberately inaccessible here."""
 
 import argparse
+import hashlib
 import json
+import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from .core import validate_catalog
@@ -39,6 +43,7 @@ def rates(counts):
 
 def assembler_gate(pages):
     totals = dict(tp=0, fp=0, fn=0)
+    evidence_audit_issues = 0
     per_page = []
     for entry, source, annotation in pages:
         reference = validate_catalog(annotation["reference"])
@@ -51,9 +56,11 @@ def assembler_gate(pages):
             ParserEngine(),
         )
         counts = flag_counts(prediction, reference)
+        issues = audit_catalog(prediction)
+        evidence_audit_issues += len(issues)
         for key in totals:
             totals[key] += counts[key]
-        per_page.append({"id": entry["id"], **counts})
+        per_page.append({"id": entry["id"], **counts, "evidence_audit_issues": len(issues)})
     metrics = rates(totals)
     passed = (
         bool(pages)
@@ -61,11 +68,13 @@ def assembler_gate(pages):
         and metrics["recall"] is not None
         and metrics["precision"] >= 0.99
         and metrics["recall"] >= 0.90
+        and evidence_audit_issues == 0
     )
     return {
         "gate": "assembler",
         "passed": passed,
         "pages": len(pages),
+        "evidence_audit_issues": evidence_audit_issues,
         **totals,
         **metrics,
         "per_page": per_page,
@@ -152,26 +161,37 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "operation",
-        choices=["validate", "pilot-diagnostic", "assembler-gate", "train-crf", "final"],
+        choices=[
+            "validate",
+            "pilot-diagnostic",
+            "assembler-gate",
+            "train-crf",
+            "train-neural",
+            "final",
+        ],
     )
     parser.add_argument("--manifest", default="examples/synthetic-corpus/manifest.json")
     parser.add_argument("--output", default="artifacts/crf.model")
+    parser.add_argument("--output-dir", default="artifacts/neural")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.resume and args.operation != "train-neural":
+            raise ValueError("--resume is only supported by train-neural")
         if args.operation == "final":
             raise ValueError(
                 "Final evaluation requires a frozen manifest, calibrated policy, and selected engine"
             )
+        manifest_bytes = Path(args.manifest).read_bytes()
+        manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
         data, pages = load_manifest(
             args.manifest,
             splits=("train",) if args.operation == "pilot-diagnostic" else ("train", "dev"),
+            manifest_bytes=manifest_bytes,
         )
         if args.operation == "pilot-diagnostic":
-            import hashlib
-            import subprocess
-
             report = pilot_diagnostic(pages)
-            report["manifest_sha256"] = hashlib.sha256(Path(args.manifest).read_bytes()).hexdigest()
+            report["manifest_sha256"] = manifest_sha256
             root = Path(__file__).parent
             report["code_sha256"] = {
                 name: hashlib.sha256((root / name).read_bytes()).hexdigest()
@@ -208,6 +228,121 @@ def main(argv=None):
         require_full_corpus(data)
         if not gate["passed"]:
             raise ValueError("assembler gate has not passed")
+        if args.operation == "train-neural":
+            from .training import (
+                CHECKPOINT_SECONDS,
+                GRADIENT_CLIP,
+                LEARNING_RATE,
+                THREADS,
+                TRAIN_SEEDS,
+                TRAIN_SECONDS,
+                WINDOW_BATCH_SIZE,
+                WINDOW_OVERLAP,
+                WINDOW_SIZE,
+                run_neural_overfit_gate,
+                train_neural_seed,
+            )
+
+            try:
+                dirty = subprocess.check_output(
+                    [
+                        "git",
+                        "status",
+                        "--porcelain",
+                        "--",
+                        "src/helpcat",
+                        "tests",
+                        "pyproject.toml",
+                        "uv.lock",
+                        "docs/SPEC.md",
+                        "docs/PREREGISTRATION.md",
+                    ],
+                    text=True,
+                )
+                revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise ValueError("training requires git revision metadata") from exc
+            if dirty:
+                raise ValueError(
+                    "commit source, tests, protocol, and dependency files before training"
+                )
+            if not revision:
+                raise ValueError("could not identify the training code revision")
+            output_dir = Path(args.output_dir)
+            training_pages = [
+                (source["canonical_text"], annotation["labels"])
+                for entry, source, annotation in pages
+                if entry["split"] == "train"
+            ]
+            training_ids = [entry["id"] for entry, _, _ in pages if entry["split"] == "train"]
+            development_pages = [
+                (source["canonical_text"], annotation["labels"])
+                for entry, source, annotation in pages
+                if entry["split"] == "dev"
+            ]
+            overfit = run_neural_overfit_gate(
+                training_pages[:8],
+                output_dir,
+                code_revision=revision,
+                page_ids=training_ids[:8],
+            )
+            print(json.dumps({"event": "overfit_gate", **overfit}), flush=True)
+            if not overfit["passed"]:
+                raise ValueError("neural overfit gate did not reach 99.5% line accuracy")
+            seed_results = [
+                train_neural_seed(
+                    training_pages,
+                    development_pages,
+                    output_dir,
+                    seed=seed,
+                    code_revision=revision,
+                    budget_seconds=TRAIN_SECONDS,
+                    checkpoint_seconds=CHECKPOINT_SECONDS,
+                    threads=THREADS,
+                    resume=args.resume,
+                )
+                for seed in TRAIN_SEEDS
+            ]
+            result = {
+                "experiment_version": 1,
+                "manifest": args.manifest,
+                "manifest_sha256": manifest_sha256,
+                "code_revision": revision,
+                "assembler_gate": gate,
+                "overfit_gate": overfit,
+                "checkpoint_selection": {
+                    "primary": "development macro-F1 over observed labels",
+                    "tie_breaker": "development cross-entropy",
+                },
+                "protocol": {
+                    "seeds": list(TRAIN_SEEDS),
+                    "seconds_per_seed": TRAIN_SECONDS,
+                    "checkpoint_seconds": CHECKPOINT_SECONDS,
+                    "cpu_threads": THREADS,
+                    "window_lines": WINDOW_SIZE,
+                    "window_overlap": WINDOW_OVERLAP,
+                    "window_batch_size": WINDOW_BATCH_SIZE,
+                    "architecture": "charcnn-bigru-1",
+                    "optimizer": "AdamW",
+                    "learning_rate": LEARNING_RATE,
+                    "gradient_clip": GRADIENT_CLIP,
+                },
+                "seeds": seed_results,
+            }
+            output_dir.mkdir(parents=True, exist_ok=True)
+            fd, temporary = tempfile.mkstemp(dir=output_dir)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    json.dump(result, stream, indent=2)
+                    stream.write("\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, output_dir / "results.json")
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+            print(json.dumps(result, indent=2))
+            return 0
         from .crf import train_crf
 
         train = [

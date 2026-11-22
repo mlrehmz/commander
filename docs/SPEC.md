@@ -226,11 +226,14 @@ the most context. - Use AdamW, initial learning rate `1e-3`, gradient clipping a
 and page-window batch size `8`. - Cache versioned features keyed by content hash and
 feature configuration. - Select checkpoints using development data only. - Save
 resumable checkpoints atomically, including optimizer state, seed, configuration, and
-code revision.
+code revision. - Select checkpoints by development macro-F1 over labels present in the
+gold or predictions; break ties with lower development cross-entropy.
+
+Run the eight-page overfit gate for at most ten minutes, including its evaluations. Check the deadline between CPU batches and report actual elapsed time. Stop early when training line accuracy reaches 99.5%; otherwise report the gate as failed and do not begin the three-seed experiment.
 
 **Overfit gate:** on eight training pages, require at least 99.5% training line accuracy before the main experiment. Investigate optimization, label alignment, and windowing if it fails.
 
-Run three fixed seeds for the neural model, with the same preregistered CPU budget per seed. Use a 90-minute budget per seed and checkpoint every ten minutes.
+Run three fixed seeds for the neural model, with the same preregistered CPU budget per seed. Use a 90-minute wall budget per seed, including development evaluation, check the deadline between CPU batches, report actual elapsed time, and checkpoint every ten minutes.
 
 Limit initial neural ablations to:
 

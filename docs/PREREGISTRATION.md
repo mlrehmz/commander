@@ -3,6 +3,15 @@
 Protocol registered before evaluation.
 The committed SPEC.md is the full protocol and takes precedence over this summary.
 
+Protocol implementation note (2026-11-22, before any training): choose neural
+checkpoints by development macro-F1 over labels present in either gold or
+predictions, breaking ties by lower development cross-entropy. Bound the eight-page
+overfit gate to ten minutes; reaching 99.5% training line accuracy is required
+before the three-seed experiment begins.
+The overfit and per-seed wall budgets include development evaluation. Stop checks
+run between CPU batches, and reports record actual elapsed time, including any
+batch already in progress when a deadline is reached.
+
 100 projects, at most three invocations each. Leakage groups include forks,
 copied templates, near duplicates, and synthetic descendants. Reserve 20 Cobra
 and 20 clap projects, with 36/12/12 train/dev/familiar-test projects elsewhere.

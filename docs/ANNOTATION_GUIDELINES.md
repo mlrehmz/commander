@@ -17,6 +17,12 @@ synthetic spans before accepting them; synthetic examples and descendants belong
 training. Freeze test manifests after adjudication and retain hashes. Corpus validation
 does not replace this audit.
 
+Create positional records from explicit argument or positional declaration sections and
+rows. Usage syntax alone is not enough: its placeholders can be grammar, subcommand, or
+operand notation, and this schema does not preserve optionality or repetition. Keep
+advertised commands in `subcommands`; do not add generic `COMMAND` or `ARGS`
+placeholders as positionals.
+
 Manifest v1 is an object with version=1, frozen=false/true, and entries. Entries require
 id, project, leakage_group, family, split, input, annotation, raw_sha256, command_path,
 tool_version, source_url, license_evidence, locale, terminal_width, and synthetic. Paths

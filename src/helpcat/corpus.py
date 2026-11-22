@@ -10,9 +10,11 @@ from .audit import audit_catalog
 SPLITS = {"train", "dev", "familiar_test", "cobra_test", "clap_test"}
 
 
-def load_manifest(path, *, splits=("train", "dev")):
+def load_manifest(path, *, splits=("train", "dev"), manifest_bytes=None):
     path = Path(path)
-    data = json.loads(path.read_text())
+    if manifest_bytes is None:
+        manifest_bytes = path.read_bytes()
+    data = json.loads(manifest_bytes)
     if data.get("version") != 1 or not isinstance(data.get("entries"), list):
         raise ValueError("unsupported manifest")
     groups, counts, hashes, raw_hashes = {}, {}, {}, {}

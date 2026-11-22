@@ -7,6 +7,8 @@ from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 from .core import LABELS
 from .features import NUMERIC_WIDTH, FeatureCache, extract_features, merge_predictions, windows
 
+WINDOW_BATCH_SIZE = 8
+
 
 class LineModel(nn.Module):
     def __init__(self, *, use_cnn=True):
@@ -79,8 +81,8 @@ class NeuralTagger:
         spans = windows(len(lines))
         predictions = []
         with torch.inference_mode():
-            for offset in range(0, len(spans), 8):
-                batch_spans = spans[offset : offset + 8]
+            for offset in range(0, len(spans), WINDOW_BATCH_SIZE):
+                batch_spans = spans[offset : offset + WINDOW_BATCH_SIZE]
                 pages = [
                     {key: features[key][start:end] for key in ("bytes", "numeric")}
                     for start, end in batch_spans

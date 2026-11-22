@@ -33,7 +33,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def receipt_paths(root, splits, assignments):
+def receipt_paths(root, splits, assignments, planned):
     # Read receipts first so payloads from unselected splits remain unopened.
     paths = sorted((root / "corpus/intake").glob("*.receipt.json"))
     paths += sorted((root / "corpus/intake/expansion").glob("*/*.receipt.json"))
@@ -44,7 +44,8 @@ def receipt_paths(root, splits, assignments):
                 paths += sorted((root / ".helpcat-heldout" / family).glob("*.receipt.json"))
     selected = []
     for path in paths:
-        project = load(path).get("project")
+        stored = load(path)
+        project = stored.get("project") or planned.get(stored.get("id"), {}).get("project")
         if project not in assignments:
             continue
         if assignments[project] in splits:
@@ -77,10 +78,11 @@ def main(argv=None):
         for item in load(plan)["captures"]:
             captures.append(item)
     planned = {item["id"]: item for item in captures}
-    receipts = receipt_paths(ROOT, args.splits, assignments)
+    receipts = receipt_paths(ROOT, args.splits, assignments, planned)
     for path in receipts:
         stored = load(path)
         item = {**planned.get(stored["id"], {}), **stored}
+        item["project"] = item.get("project") or planned.get(stored["id"], {}).get("project")
         capture = path.with_name(path.name.removesuffix(".receipt.json") + ".txt")
         if digest(capture) != item["sha256"]:
             raise ValueError(f"Capture differs from its receipt: {capture.name}")

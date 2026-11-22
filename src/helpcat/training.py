@@ -2,13 +2,505 @@
 
 import os
 from pathlib import Path
+import hashlib
+import json
+import math
 import random
 import tempfile
+import time
 
 import torch
 
 from .core import LABELS
-from .features import FEATURE_CONFIG
+from .features import (
+    FEATURE_CONFIG,
+    WINDOW_OVERLAP,
+    WINDOW_SIZE,
+    FeatureCache,
+    windows,
+)
+from .neural import WINDOW_BATCH_SIZE
+
+TRAIN_SEEDS = (17, 29, 43)
+TRAIN_SECONDS = 90 * 60
+CHECKPOINT_SECONDS = 10 * 60
+THREADS = 2
+LEARNING_RATE = 1e-3
+GRADIENT_CLIP = 1.0
+
+
+def _prepare_pages(pages, cache):
+    label_ids = {label: index for index, label in enumerate(LABELS)}
+    prepared = []
+    for text, labels in pages:
+        lines = text.split("\n")
+        if len(lines) != len(labels) or any(label not in label_ids for label in labels):
+            raise ValueError("training labels do not align with source lines")
+        features = cache.get(text)
+        chunks = []
+        for start, end in windows(len(lines), size=WINDOW_SIZE, overlap=WINDOW_OVERLAP):
+            chunks.append(
+                {
+                    "start": start,
+                    "end": end,
+                    "bytes": features["bytes"][start:end],
+                    "numeric": features["numeric"][start:end],
+                    "labels": [label_ids[label] for label in labels[start:end]],
+                }
+            )
+        prepared.append((labels, chunks))
+    if not prepared:
+        raise ValueError("training and development pages are required")
+    return prepared
+
+
+def _dataset_digest(train_pages, dev_pages):
+    digest = hashlib.sha256()
+    for split, pages in (("train", train_pages), ("dev", dev_pages)):
+        digest.update(split.encode())
+        for text, labels in pages:
+            digest.update(hashlib.sha256(text.encode()).digest())
+            digest.update(json.dumps(labels, separators=(",", ":")).encode())
+    return digest.hexdigest()
+
+
+def _evaluate(model, pages, *, deadline=None):
+    import torch
+
+    from .neural import tensor_batch
+    from .features import merge_predictions
+
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError("development evaluation reached the run deadline")
+    model.eval()
+    page_predictions = [[] for _ in pages]
+    batches = []
+    for page_index, (_, chunks) in enumerate(pages):
+        for chunk in chunks:
+            batches.append((page_index, chunk))
+
+    with torch.inference_mode():
+        for offset in range(0, len(batches), WINDOW_BATCH_SIZE):
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("development evaluation reached the run deadline")
+            batch = batches[offset : offset + WINDOW_BATCH_SIZE]
+            inputs = tensor_batch([chunk for _, chunk in batch])
+            probabilities = model(*inputs).softmax(dim=-1)
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("development evaluation reached the run deadline")
+            for row, (page_index, chunk) in enumerate(batch):
+                length = chunk["end"] - chunk["start"]
+                page_predictions[page_index].append(
+                    (
+                        chunk["start"],
+                        probabilities[row, :length].cpu().tolist(),
+                    )
+                )
+
+    gold, predicted = [], []
+    total_loss = 0.0
+    for (labels, _), candidates in zip(pages, page_predictions):
+        merged = merge_predictions(len(labels), candidates)
+        label_ids = [LABELS.index(label) for label in labels]
+        for target, distribution in zip(label_ids, merged):
+            total_loss -= math.log(max(distribution[target], 1e-12))
+        gold.extend(label_ids)
+        predicted.extend(max(range(len(LABELS)), key=lambda index: row[index]) for row in merged)
+
+    observed = set(gold) | set(predicted)
+    f1_scores = []
+    for label in sorted(observed):
+        true_positive = sum(a == label and b == label for a, b in zip(gold, predicted))
+        false_positive = sum(a != label and b == label for a, b in zip(gold, predicted))
+        false_negative = sum(a == label and b != label for a, b in zip(gold, predicted))
+        denominator = 2 * true_positive + false_positive + false_negative
+        f1_scores.append(2 * true_positive / denominator if denominator else 0.0)
+    accuracy = sum(a == b for a, b in zip(gold, predicted)) / len(gold)
+    return {
+        "macro_f1": sum(f1_scores) / len(f1_scores),
+        "accuracy": accuracy,
+        "cross_entropy": total_loss / len(gold),
+        "lines": len(gold),
+    }
+
+
+def _training_loss(model, optimizer, records):
+    import torch
+    from torch.nn import functional as F
+
+    from .neural import tensor_batch
+
+    inputs = tensor_batch(records)
+    lengths = inputs[2]
+    targets = torch.full((len(records), int(lengths.max())), -100, dtype=torch.long)
+    for index, record in enumerate(records):
+        targets[index, : len(record["labels"])] = torch.tensor(record["labels"])
+    model.train()
+    optimizer.zero_grad(set_to_none=True)
+    logits = model(*inputs)
+    loss = F.cross_entropy(logits.reshape(-1, len(LABELS)), targets.reshape(-1), ignore_index=-100)
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), GRADIENT_CLIP)
+    optimizer.step()
+    return float(loss.detach())
+
+
+def run_neural_overfit_gate(
+    pages,
+    output_dir,
+    *,
+    code_revision,
+    page_ids=None,
+    budget_seconds=10 * 60,
+    threads=THREADS,
+    max_steps=None,
+):
+    """Check that one seeded model can memorize eight training pages."""
+    import torch
+
+    from .collect import atomic_write
+    from .neural import LineModel
+
+    if len(pages) != 8:
+        raise ValueError("the neural overfit gate requires exactly eight training pages")
+    if budget_seconds <= 0 or threads < 1 or (max_steps is not None and max_steps < 1):
+        raise ValueError("overfit gate limits must be positive")
+    page_ids = list(page_ids or [str(index) for index in range(len(pages))])
+    if len(page_ids) != len(pages):
+        raise ValueError("page ids must match training pages")
+    dataset_sha256 = _dataset_digest(pages, [])
+    config = {
+        "gate": "neural-overfit-v1",
+        "seed": TRAIN_SEEDS[0],
+        "code_revision": code_revision,
+        "dataset_sha256": dataset_sha256,
+        "page_ids": page_ids,
+        "budget_seconds": budget_seconds,
+        "threads": threads,
+        "max_steps": max_steps,
+        "window_size": WINDOW_SIZE,
+        "window_overlap": WINDOW_OVERLAP,
+        "window_batch_size": WINDOW_BATCH_SIZE,
+        "optimizer": "AdamW",
+        "learning_rate": LEARNING_RATE,
+        "gradient_clip": GRADIENT_CLIP,
+        "architecture": "charcnn-bigru-1",
+    }
+    report_path = Path(output_dir) / "overfit-gate.json"
+    if report_path.exists():
+        existing = json.loads(report_path.read_text())
+        if any(existing.get(key) != value for key, value in config.items()):
+            raise FileExistsError(
+                "overfit report uses different inputs; choose a new output directory"
+            )
+        return existing
+
+    cache = FeatureCache(Path(output_dir) / "overfit-features")
+    prepared = _prepare_pages(pages, cache)
+    records = [chunk for _, chunks in prepared for chunk in chunks]
+    previous_python_rng = random.getstate()
+    previous_torch_rng = torch.get_rng_state()
+    previous_threads = torch.get_num_threads()
+    previous_determinism = torch.are_deterministic_algorithms_enabled()
+    random.seed(TRAIN_SEEDS[0])
+    torch.manual_seed(TRAIN_SEEDS[0])
+    torch.set_num_threads(threads)
+    torch.use_deterministic_algorithms(True)
+    try:
+        model = LineModel()
+        optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
+        started = time.monotonic()
+        deadline = started + budget_seconds
+        step = 0
+        evaluated_step = None
+        score = {"accuracy": 0.0, "macro_f1": 0.0, "cross_entropy": float("inf"), "lines": 0}
+        evaluation_complete = True
+        while time.monotonic() < deadline:
+            order = list(range(len(records)))
+            random.shuffle(order)
+            for offset in range(0, len(order), WINDOW_BATCH_SIZE):
+                _training_loss(
+                    model,
+                    optimizer,
+                    [records[index] for index in order[offset : offset + WINDOW_BATCH_SIZE]],
+                )
+                step += 1
+                if max_steps is not None and step >= max_steps:
+                    break
+                if time.monotonic() - started >= budget_seconds:
+                    break
+            try:
+                score = _evaluate(model, prepared, deadline=deadline)
+                evaluated_step = step
+            except TimeoutError:
+                evaluation_complete = False
+                break
+            if (
+                score["accuracy"] >= 0.995
+                or (max_steps is not None and step >= max_steps)
+                or time.monotonic() - started >= budget_seconds
+            ):
+                break
+        if evaluated_step != step and evaluation_complete:
+            try:
+                score = _evaluate(model, prepared, deadline=deadline)
+                evaluated_step = step
+            except TimeoutError:
+                evaluation_complete = False
+        elapsed = time.monotonic() - started
+        report = {
+            **config,
+            "passed": evaluation_complete and score["accuracy"] >= 0.995,
+            "steps": step,
+            "evaluated_step": evaluated_step,
+            "evaluation_complete": evaluation_complete,
+            "elapsed_seconds": elapsed,
+            "line_accuracy": score["accuracy"] if evaluation_complete else None,
+            "macro_f1": score["macro_f1"] if evaluation_complete else None,
+            "cross_entropy": score["cross_entropy"] if evaluation_complete else None,
+            "line_count": score["lines"] if evaluation_complete else 0,
+        }
+        atomic_write(report_path, (json.dumps(report, indent=2) + "\n").encode())
+        return report
+    finally:
+        random.setstate(previous_python_rng)
+        torch.set_rng_state(previous_torch_rng)
+        torch.use_deterministic_algorithms(previous_determinism)
+        torch.set_num_threads(previous_threads)
+
+
+def train_neural_seed(
+    train_pages,
+    dev_pages,
+    output_dir,
+    *,
+    seed,
+    code_revision,
+    budget_seconds=TRAIN_SECONDS,
+    checkpoint_seconds=CHECKPOINT_SECONDS,
+    threads=THREADS,
+    max_steps=None,
+    resume=False,
+):
+    """Train one CPU seed and keep resumable and dev-best checkpoints."""
+    import torch
+
+    from .neural import LineModel
+
+    if seed not in TRAIN_SEEDS:
+        raise ValueError(f"seed must be one of {TRAIN_SEEDS}")
+    if budget_seconds <= 0 or checkpoint_seconds <= 0 or threads < 1:
+        raise ValueError("training budgets and thread count must be positive")
+    if max_steps is not None and max_steps < 1:
+        raise ValueError("max_steps must be positive")
+    if not train_pages or not dev_pages:
+        raise ValueError("training and development pages are required")
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    latest_path = output_dir / f"seed-{seed}-latest.pt"
+    best_path = output_dir / f"seed-{seed}-best.pt"
+    resume_path = latest_path if latest_path.exists() else best_path
+    if resume and not resume_path.exists():
+        resume = False
+    if not resume and (latest_path.exists() or best_path.exists()):
+        raise FileExistsError("seed checkpoint exists; use resume or a new output directory")
+
+    dataset_sha256 = _dataset_digest(train_pages, dev_pages)
+    settings = {
+        "seed": seed,
+        "budget_seconds": budget_seconds,
+        "checkpoint_seconds": checkpoint_seconds,
+        "threads": threads,
+        "max_steps": max_steps,
+        "window_size": WINDOW_SIZE,
+        "window_overlap": WINDOW_OVERLAP,
+        "window_batch_size": WINDOW_BATCH_SIZE,
+        "optimizer": "AdamW",
+        "learning_rate": LEARNING_RATE,
+        "gradient_clip": GRADIENT_CLIP,
+        "architecture": "charcnn-bigru-1",
+    }
+    settings_sha256 = hashlib.sha256(
+        json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    cache = FeatureCache(output_dir / "features")
+    train = _prepare_pages(train_pages, cache)
+    dev = _prepare_pages(dev_pages, cache)
+    train_windows = [chunk for _, chunks in train for chunk in chunks]
+    if not train_windows:
+        raise ValueError("training pages contain no lines")
+
+    previous_python_rng = random.getstate()
+    previous_torch_rng = torch.get_rng_state()
+    previous_threads = torch.get_num_threads()
+    previous_determinism = torch.are_deterministic_algorithms_enabled()
+    random.seed(seed)
+    torch.manual_seed(seed)
+    torch.set_num_threads(threads)
+    torch.use_deterministic_algorithms(True)
+    try:
+        model = LineModel()
+        optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
+        if resume:
+            state = restore_checkpoint(
+                resume_path, model, optimizer, expected_revision=code_revision
+            )
+            if state.get("seed") != seed or state.get("dataset_sha256") != dataset_sha256:
+                raise ValueError("checkpoint seed or dataset mismatch")
+            if state.get("settings_sha256") != settings_sha256:
+                raise ValueError("checkpoint training settings mismatch")
+            epoch = state["epoch"]
+            order = state["order"]
+            cursor = state["batch_cursor"]
+            step = state["step"]
+            elapsed_before = state["elapsed_seconds"]
+            best_macro_f1 = state.get("best_macro_f1")
+            best_cross_entropy = state.get("best_cross_entropy")
+            best_step = state.get("best_step")
+            if best_path.exists():
+                best_model = LineModel()
+                best_state = restore_checkpoint(
+                    best_path, best_model, expected_revision=code_revision
+                )
+                if best_state.get("dataset_sha256") != dataset_sha256:
+                    raise ValueError("best checkpoint dataset mismatch")
+                if best_state.get("settings_sha256") != settings_sha256:
+                    raise ValueError("best checkpoint training settings mismatch")
+                best_macro_f1 = best_state["best_macro_f1"]
+                best_cross_entropy = best_state["best_cross_entropy"]
+                best_step = best_state["best_step"]
+            else:
+                best_macro_f1 = best_cross_entropy = best_step = None
+            if order is not None and sorted(order) != list(range(len(train_windows))):
+                raise ValueError("checkpoint window order mismatch")
+            if not 0 <= cursor <= (len(order) if order is not None else 0):
+                raise ValueError("checkpoint batch cursor mismatch")
+        else:
+            epoch = 0
+            order = None
+            cursor = 0
+            step = 0
+            elapsed_before = 0.0
+            best_macro_f1 = best_cross_entropy = best_step = None
+
+        started = time.monotonic()
+        next_checkpoint = checkpoint_seconds
+        steps_this_run = 0
+
+        def session(elapsed):
+            return {
+                "seed": seed,
+                "step": step,
+                "elapsed_seconds": elapsed,
+                "code_revision": code_revision,
+                "dataset_sha256": dataset_sha256,
+                "settings_sha256": settings_sha256,
+                "settings": settings,
+                "epoch": epoch,
+                "order": order,
+                "batch_cursor": cursor,
+                "best_macro_f1": best_macro_f1,
+                "best_cross_entropy": best_cross_entropy,
+                "best_step": best_step,
+            }
+
+        deadline = started + max(0.0, budget_seconds - elapsed_before)
+        if best_macro_f1 is None:
+            try:
+                score = _evaluate(model, dev, deadline=deadline)
+            except TimeoutError as exc:
+                raise ValueError("seed budget is too short for development evaluation") from exc
+            best_macro_f1 = score["macro_f1"]
+            best_cross_entropy = score["cross_entropy"]
+            best_step = step
+            save_checkpoint(
+                best_path, model, optimizer, session(elapsed_before + time.monotonic() - started)
+            )
+
+        while time.monotonic() < deadline:
+            if max_steps is not None and steps_this_run >= max_steps:
+                break
+            if order is None:
+                order = list(range(len(train_windows)))
+                random.shuffle(order)
+                cursor = 0
+            if cursor >= len(order):
+                order = None
+                cursor = 0
+                epoch += 1
+                continue
+
+            selected = order[cursor : cursor + WINDOW_BATCH_SIZE]
+            _training_loss(model, optimizer, [train_windows[index] for index in selected])
+            cursor += len(selected)
+            step += 1
+            steps_this_run += 1
+
+            if cursor == len(order):
+                epoch += 1
+                order = None
+                cursor = 0
+                try:
+                    score = _evaluate(model, dev, deadline=deadline)
+                except TimeoutError:
+                    break
+                better = (
+                    best_macro_f1 is None
+                    or score["macro_f1"] > best_macro_f1
+                    or (
+                        score["macro_f1"] == best_macro_f1
+                        and score["cross_entropy"] < best_cross_entropy
+                    )
+                )
+                if better:
+                    best_macro_f1 = score["macro_f1"]
+                    best_cross_entropy = score["cross_entropy"]
+                    best_step = step
+                    save_checkpoint(
+                        best_path,
+                        model,
+                        optimizer,
+                        session(elapsed_before + time.monotonic() - started),
+                    )
+
+            elapsed = elapsed_before + time.monotonic() - started
+            if elapsed >= next_checkpoint:
+                save_checkpoint(latest_path, model, optimizer, session(elapsed))
+                print(
+                    json.dumps(
+                        {
+                            "event": "checkpoint",
+                            "seed": seed,
+                            "step": step,
+                            "elapsed_seconds": elapsed,
+                        }
+                    ),
+                    flush=True,
+                )
+                next_checkpoint += checkpoint_seconds
+
+        elapsed = elapsed_before + time.monotonic() - started
+        if best_path.exists():
+            save_checkpoint(latest_path, model, optimizer, session(elapsed))
+        else:
+            raise ValueError("no development checkpoint was produced")
+        return {
+            "seed": seed,
+            "step": step,
+            "best_step": best_step,
+            "best_macro_f1": best_macro_f1,
+            "best_cross_entropy": best_cross_entropy,
+            "elapsed_seconds": elapsed,
+            "latest_checkpoint": str(latest_path),
+            "best_checkpoint": str(best_path),
+            "dataset_sha256": dataset_sha256,
+        }
+    finally:
+        random.setstate(previous_python_rng)
+        torch.set_rng_state(previous_torch_rng)
+        torch.use_deterministic_algorithms(previous_determinism)
+        torch.set_num_threads(previous_threads)
 
 
 def save_checkpoint(path, model, optimizer, session):

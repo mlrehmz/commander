@@ -1,4 +1,6 @@
 import random
+import time
+from pathlib import Path
 
 import pytest
 
@@ -85,3 +87,86 @@ def test_explicit_neural_engine_loads_checkpoint_and_policy(tmp_path):
     assert engine.tagger.name == "neural"
     assert len(engine.tagger.predict(["Options:", "  -v  Details"])) == 2
     assert not engine.calibrated
+
+
+def test_neural_training_saves_and_resumes_seed_checkpoints(tmp_path):
+    from helpcat.core import LABELS
+    from helpcat.training import train_neural_seed
+
+    text = "usage: demo\nOptions:\n  --name NAME  A name"
+    labels = ["usage", "section_heading", "option_declaration"]
+    assert set(labels) <= set(LABELS)
+    train = [(text, labels)]
+    dev = [(text, labels)]
+
+    first = train_neural_seed(
+        train,
+        dev,
+        tmp_path,
+        seed=17,
+        code_revision="test",
+        budget_seconds=60,
+        checkpoint_seconds=10,
+        threads=1,
+        max_steps=1,
+    )
+    assert first["step"] == 1
+    assert Path(first["best_checkpoint"]).exists()
+    assert Path(first["latest_checkpoint"]).exists()
+
+    resumed = train_neural_seed(
+        train,
+        dev,
+        tmp_path,
+        seed=17,
+        code_revision="test",
+        budget_seconds=60,
+        checkpoint_seconds=10,
+        threads=1,
+        max_steps=1,
+        resume=True,
+    )
+    assert resumed["step"] == 2
+    with pytest.raises(ValueError, match="dataset mismatch"):
+        train_neural_seed(
+            [(text.replace("A name", "Another name"), labels)],
+            dev,
+            tmp_path,
+            seed=17,
+            code_revision="test",
+            budget_seconds=60,
+            checkpoint_seconds=10,
+            threads=1,
+            max_steps=1,
+            resume=True,
+        )
+
+
+def test_neural_overfit_gate_requires_eight_pages_and_records_a_bounded_run(tmp_path):
+    from helpcat.training import run_neural_overfit_gate
+
+    text = "usage: demo"
+    pages = [(text, ["usage"]) for _ in range(8)]
+    report = run_neural_overfit_gate(
+        pages,
+        tmp_path,
+        code_revision="test",
+        page_ids=[f"page-{index}" for index in range(8)],
+        budget_seconds=30,
+        threads=1,
+        max_steps=1,
+    )
+
+    assert report["steps"] == 1
+    assert report["line_count"] == 8
+    assert report["passed"] == (report["line_accuracy"] >= 0.995)
+    assert report["evaluation_complete"]
+    assert (tmp_path / "overfit-gate.json").exists()
+
+
+def test_neural_evaluation_stops_at_an_expired_deadline():
+    from helpcat.training import _evaluate
+
+    pages = [(["usage"], [{"start": 0, "end": 1}])]
+    with pytest.raises(TimeoutError, match="deadline"):
+        _evaluate(object(), pages, deadline=time.monotonic() - 1)

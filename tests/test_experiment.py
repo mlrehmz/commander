@@ -49,6 +49,17 @@ def test_metadata_leakage_detected_without_opening_test_files(tmp_path):
         load_manifest(manifest)
 
 
+def test_manifest_loader_uses_the_supplied_hashed_snapshot(tmp_path):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text('{"version":1,"entries":[]}')
+    snapshot = b'{"version":1,"entries":[],"snapshot":true}'
+
+    data, pages = load_manifest(manifest, splits=(), manifest_bytes=snapshot)
+
+    assert data["snapshot"] is True
+    assert pages == []
+
+
 def test_test_tracks_require_verified_family_without_opening_files(tmp_path):
     base = dict(
         id="a",
@@ -105,6 +116,12 @@ def test_pilot_validation_reports_training_separately_from_development(capsys):
     assert report["development_pages"] == 0
 
 
+def test_neural_training_refuses_the_incomplete_pilot_manifest(tmp_path, capsys):
+    assert main(["train-neural", "--output-dir", str(tmp_path)]) == 1
+    assert "train: requires 36 real projects" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_pilot_diagnostic_is_training_only_and_does_not_qualify_release():
     from helpcat.experiment import pilot_diagnostic
 
@@ -120,3 +137,28 @@ def test_pilot_diagnostic_is_training_only_and_does_not_qualify_release():
     entry, source, annotation = pages[0]
     with pytest.raises(ValueError, match="training"):
         pilot_diagnostic([(dict(entry, split="dev"), source, annotation)])
+
+
+def test_assembler_gate_rejects_evidence_audit_issues(monkeypatch):
+    from copy import deepcopy
+
+    reference = parse_help(
+        "usage: demo\nOptions:\n  --name NAME  A name",
+        command_path=("demo",),
+        engine=ParserEngine(),
+    )
+    labels = ["usage", "section_heading", "option_declaration"]
+
+    def corrupt(*args):
+        result = deepcopy(reference)
+        result["flags"][0]["description"]["value"] = "not the source description"
+        return result
+
+    monkeypatch.setattr("helpcat.experiment.assemble", corrupt)
+    entry = {"id": "demo-root", "command_path": ["demo"]}
+    report = assembler_gate(
+        [(entry, reference["source"], {"reference": reference, "labels": labels})]
+    )
+
+    assert report["evidence_audit_issues"] == 1
+    assert not report["passed"]
