@@ -1,9 +1,10 @@
 """Verify capture bytes and prepare a source-only annotation inventory."""
 
+import argparse
 import hashlib
 import json
-import argparse
 import re
+from collections import defaultdict
 from itertools import combinations
 from pathlib import Path
 
@@ -53,6 +54,44 @@ def receipt_paths(root, splits, assignments, planned):
     return selected
 
 
+def group_project_pages(rows, expected_projects, *, max_invocations=3):
+    """Validate selected capture rows and group them by reserved project."""
+    projects = defaultdict(list)
+    ids = set()
+    splits = {}
+    for row in rows:
+        identifier = row.get("id")
+        project = row.get("project")
+        if not identifier or not project:
+            raise ValueError("Capture row is missing its id or project")
+        command_path = row.get("command_path")
+        if (
+            not isinstance(command_path, list)
+            or not command_path
+            or any(not isinstance(part, str) or not part for part in command_path)
+        ):
+            raise ValueError(f"Capture {identifier} has an invalid command path")
+        if identifier in ids:
+            raise ValueError(f"Duplicate capture id: {identifier}")
+        ids.add(identifier)
+        split = row.get("reserved_split")
+        if project in splits and splits[project] != split:
+            raise ValueError(f"Project appears in multiple splits: {project}")
+        splits[project] = split
+        projects[project].append(row)
+        if len(projects[project]) > max_invocations:
+            raise ValueError(f"Project {project} exceeds the {max_invocations}-invocation limit")
+
+    actual_projects = set(projects)
+    if actual_projects != expected_projects:
+        missing = sorted(expected_projects - actual_projects)
+        unexpected = sorted(actual_projects - expected_projects)
+        raise ValueError(
+            f"Capture project coverage mismatch; missing={missing}, unexpected={unexpected}"
+        )
+    return projects
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -72,7 +111,7 @@ def main(argv=None):
     native = {row["project"]: row for row in load(EXPANSION / "native-survey.json")["projects"]}
     audited = {row["id"]: row for row in pilot}
     rows = []
-    shingles = {}
+    shingles = defaultdict(set)
     captures = []
     for plan in sorted(EXPANSION.glob("*-plan.json")):
         for item in load(plan)["captures"]:
@@ -88,7 +127,7 @@ def main(argv=None):
             raise ValueError(f"Capture differs from its receipt: {capture.name}")
         project = item["project"]
         tokens = re.findall(r"[\w-]+", capture.read_text(encoding="utf-8").casefold())
-        shingles[project] = set(zip(tokens, tokens[1:], tokens[2:], tokens[3:], tokens[4:]))
+        shingles[project].update(zip(tokens, tokens[1:], tokens[2:], tokens[3:], tokens[4:]))
         family = item.get("family", "unknown")
         source = python.get(project) or native.get(project)
         if source:
@@ -109,16 +148,14 @@ def main(argv=None):
             }
         )
     expected = {project for project, split in assignments.items() if split in args.splits}
-    actual = {row["project"] for row in rows}
-    if len(rows) != len(actual) or actual != expected:
-        raise ValueError("Capture coverage differs from the selected project reservations")
+    project_pages = group_project_pages(rows, expected)
     groups = {}
     hashes = {}
     for row in rows:
         groups.setdefault(row["candidate_leakage_group"], []).append(row)
         hashes.setdefault(row["raw_sha256"], []).append(row)
     crossing = {
-        name: [r["project"] for r in members]
+        name: sorted({r["project"] for r in members})
         for name, members in groups.items()
         if len({r["reserved_split"] for r in members}) > 1
     }
@@ -126,8 +163,9 @@ def main(argv=None):
         [r["project"] for r in members] for members in hashes.values() if len(members) > 1
     ]
     similarity_flags = []
-    for left, right in combinations(rows, 2):
-        a, b = shingles[left["project"]], shingles[right["project"]]
+    # Compare each project once, even when it has several captured pages.
+    for left, right in combinations(sorted(project_pages), 2):
+        a, b = shingles[left], shingles[right]
         overlap = len(a & b)
         if overlap < 20:
             continue
@@ -136,10 +174,10 @@ def main(argv=None):
         if score >= 0.5 or containment >= 0.8:
             similarity_flags.append(
                 {
-                    "projects": [left["project"], right["project"]],
+                    "projects": [left, right],
                     "jaccard": round(score, 4),
                     "containment": round(containment, 4),
-                    "cross_split": left["reserved_split"] != right["reserved_split"],
+                    "cross_split": assignments[left] != assignments[right],
                 }
             )
     pending = {

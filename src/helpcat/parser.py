@@ -336,11 +336,16 @@ def assemble(source, command_path, predictions, engine):
                 )
                 spans.append((idx, start, end))
                 literal = "\n".join(lines[n - 1][a:b] for n, a, b in spans)
-                description = field(
-                    lines,
-                    spans,
-                    value=" ".join(literal.split()),
-                    rule="join-description-whitespace",
+                normalized = " ".join(literal.split())
+                description = (
+                    field(lines, spans)
+                    if normalized == literal
+                    else field(
+                        lines,
+                        spans,
+                        value=normalized,
+                        rule="join-description-whitespace",
+                    )
                 )
                 for record in active_records:
                     record["description"] = description

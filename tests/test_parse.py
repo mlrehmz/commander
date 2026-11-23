@@ -37,6 +37,21 @@ def test_notations_and_wrapped_description():
     assert [a["value"] for a in cat["flags"][1]["aliases"]] == ["--foo", "--no-foo"]
 
 
+def test_single_line_continuation_uses_direct_evidence():
+    from helpcat.audit import audit_catalog
+
+    cat = parse_help(
+        "Usage: demo\nOptions:\n  --help\n    Show help\n",
+        command_path=("demo",),
+        engine=ParserEngine(),
+    )
+
+    description = cat["flags"][0]["description"]
+    assert description["value"] == "Show help"
+    assert description["rule"] == "identity"
+    assert audit_catalog(cat) == []
+
+
 def test_wrapped_alias_declaration_is_one_record():
     cat = parse_help(
         "Options:\n  -o,\n  --output FILE  Write output\n",
