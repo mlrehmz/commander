@@ -38,8 +38,7 @@ engine = ParserEngine() # Reuse for multiple pages. catalog = parse_help( "Optio
 
 The goal is to test whether learned line classification can improve option extraction over deterministic rules while preserving high precision, useful coverage and auditable evidence. Both rules and learned taggers feed one shared assembler, so differences in line labeling do not change how aliases, values, descriptions and source spans become catalog records.
 
-The project documents comparisons of a rules baseline, a CRF, and a compact CPU neural
-tagger. See the comparison report for methods and results.
+The system is designed to be conservative: it keeps unknown semantics unknown, reports ambiguity and partial results, and never executes the command whose help is being parsed. Alongside the usable Python library and CLI, the repository develops a reproducible comparison of a rules baseline, a CRF and a compact CPU neural tagger. A first local CRF/neural comparison is complete on development data; it is not a release evaluation.
 
 ## What is implemented
 
