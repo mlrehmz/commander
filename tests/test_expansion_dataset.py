@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection/expansion"))
 from prepare_dataset import annotation_status, group_project_pages
+from evaluate_dev import classification_metrics
 
 
 def capture(identifier, project="bun", split="train", command_path=None):
@@ -60,6 +61,17 @@ def test_rejects_a_project_split_mismatch():
 
     with pytest.raises(ValueError, match="multiple splits"):
         group_project_pages(rows, {"bun"})
+
+
+def test_development_evaluator_reports_observed_label_macro_f1():
+    scores = classification_metrics(
+        ["option_declaration", "prose"], ["option_declaration", "blank"]
+    )
+    assert scores == {
+        "lines": 2,
+        "accuracy": 0.5,
+        "macro_f1_observed_labels": 1 / 3,
+    }
 
 
 def test_annotation_status_requires_a_hash_bound_source_audit(tmp_path):
