@@ -89,7 +89,11 @@ tested rules. Otherwise leave them unknown. - Never infer subcommand hierarchy b
 the supplied invocation and advertised entries. - Merge aliases only when the source
 explicitly groups them. Keep identical spellings in different command scopes distinct. -
 Preserve expanded forms such as `--[no-]color` through a named normalization rule and
-evidence for the original notation.
+evidence for the original notation. - Expand compact repeated short-option groups such
+as `-v|vv|vvv` only when every member repeats the same one-letter prefix; retain the
+full source span for each normalized spelling under a named rule. - Recognize
+parenthesized type markers such as `(boolean)` and `(string)` as direct type evidence,
+without inferring argument arity from the type.
 
 Define statuses precisely:
 

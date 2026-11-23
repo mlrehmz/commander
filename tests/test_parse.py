@@ -21,6 +21,64 @@ def test_aliases_keep_source_evidence():
         )
 
 
+def test_repeated_short_alias_group_expands_with_complete_source_evidence():
+    from helpcat.audit import audit_catalog
+
+    cat = parse_help(
+        "Options:\n  -v|vv|vvv, --verbose  Increase verbosity\n",
+        command_path=("demo",),
+        engine=ParserEngine(),
+    )
+    aliases = cat["flags"][0]["aliases"]
+    assert [alias["value"] for alias in aliases] == ["-v", "-vv", "-vvv", "--verbose"]
+    assert [alias["rule"] for alias in aliases] == [
+        "expand-repeated-short-alias",
+        "expand-repeated-short-alias",
+        "expand-repeated-short-alias",
+        "identity",
+    ]
+    assert all(alias["literal"] == "-v|vv|vvv" for alias in aliases[:3])
+    assert audit_catalog(cat) == []
+
+
+def test_parenthesized_type_marker_is_evidence_without_arity_inference():
+    from helpcat.audit import audit_catalog
+
+    cat = parse_help(
+        "GLOBAL OPTIONS\n  --debug (boolean)\n\n  Enable debug logging.\n",
+        command_path=("tool",),
+        engine=ParserEngine(),
+    )
+    flag = cat["flags"][0]
+    assert flag["type"]["value"] == "boolean"
+    assert flag["type"]["literal"] == "boolean"
+    assert flag["arity"] is None
+    assert flag["takes_value"] is None
+    assert audit_catalog(cat) == []
+
+
+def test_trailing_description_comma_is_not_a_wrapped_alias_declaration():
+    cat = parse_help(
+        "Usage: tool\nOptions:\n  --version  Show the version,\n    including build details\n",
+        command_path=("tool",),
+        engine=ParserEngine(),
+    )
+    assert [a["value"] for a in cat["flags"][0]["aliases"]] == ["--version"]
+    assert cat["flags"][0]["description"]["value"] == "Show the version, including build details"
+    assert not cat["diagnostics"]
+
+
+def test_single_dash_multiletter_option_requires_a_value_not_just_spacing():
+    cat = parse_help(
+        "Usage: go tool\nOptions:\n  -cpuprofile string\n    Write CPU profile\n",
+        command_path=("go",),
+        engine=ParserEngine(),
+    )
+    assert [alias["value"] for alias in cat["flags"][0]["aliases"]] == ["-cpuprofile"]
+    assert cat["flags"][0]["metavar"]["value"] == "string"
+    assert cat["flags"][0]["arity"]["value"] == "required"
+
+
 def test_notations_and_wrapped_description():
     text = (
         "Usage: demo\nOptions:\n"

@@ -22,7 +22,7 @@
     },
     {
       "if": {"required": ["capture_kind"]},
-      "then": {"properties": {"capture_kind": {"enum": ["explicit_terminal_rendering", "explicit_diagnostic_usage_on_invalid_help_option"]}}}
+      "then": {"properties": {"capture_kind": {"enum": ["explicit_terminal_rendering", "explicit_diagnostic_usage_on_invalid_help_option", "root_help", "subcommand_help"]}}}
     }
   ],
   "properties": {

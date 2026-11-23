@@ -43,3 +43,34 @@ def test_empty_audit_checks_cannot_qualify(corpus):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="source audit does not cover"):
         load_manifest(path)
+
+
+def test_closed_failed_attempts_do_not_count_empty_bytes_as_duplicate_help(tmp_path):
+    template = {
+        "project": "cobra-project",
+        "leakage_group": "cobra-project",
+        "family": "cobra",
+        "split": "cobra_test",
+        "input": "closed/missing.txt",
+        "annotation": "closed/missing.json",
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "command_path": ["tool"],
+        "tool_version": "1.0",
+        "source_url": "https://example.invalid/tool",
+        "license_evidence": "survey-only",
+        "locale": "C.UTF-8",
+        "terminal_width": 80,
+        "synthetic": False,
+        "capture_status": "nonzero_exit",
+    }
+    entries = []
+    for index in range(2):
+        entry = dict(template)
+        entry.update(id=f"failed-{index}", project=f"cobra-{index}", leakage_group=f"cobra-{index}")
+        entries.append(entry)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "entries": entries}))
+
+    _, pages = load_manifest(manifest, splits=("train", "dev"))
+
+    assert pages == []

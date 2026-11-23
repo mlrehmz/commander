@@ -310,6 +310,7 @@
           "enum": [
             "identity",
             "expand-negatable",
+            "expand-repeated-short-alias",
             "declaration-value-notation",
             "join-description-whitespace"
           ]

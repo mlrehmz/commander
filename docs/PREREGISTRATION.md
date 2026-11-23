@@ -40,6 +40,16 @@ qualifying engine. Neural promotion requires >=.03 absolute macro recall gain
 and warm p95 <=500ms on <=200-line pages, RSS <=512MiB, artifacts <=50MiB.
 No qualifying engine means experimental rules; never weaken criteria after results.
 
+### Data-contract clarification before the first model run
+
+The source-only audit of the development corpus found compact repeated short
+option notation (`-v|vv|vvv`), whose members share the leading dash. The source
+also states three matching verbosity levels. Before running any model or scoring
+the development gate, the contract now records a narrowly bounded deterministic
+expansion to `-v`, `-vv`, and `-vvv`, each retaining evidence for the complete
+source notation. This clarification is covered by parser and evidence-audit
+tests; it is not based on model predictions or held-out data.
+
 Freeze engine, threshold, schema, matching and evaluator before one final run on
 both test tracks. Post-test changes are exploratory. Benchmark fixed dev pages,
 two threads, 10 warm-ups and 100 timed repetitions; record OS, CPU, Python,

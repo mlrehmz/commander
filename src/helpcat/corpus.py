@@ -59,12 +59,15 @@ def load_manifest(path, *, splits=("train", "dev"), manifest_bytes=None):
         ].removesuffix("_test"):
             raise ValueError("held-out track requires verified family")
         raw_hash = entry["raw_sha256"]
-        if raw_hash in raw_hashes and raw_hashes[raw_hash] != entry["leakage_group"]:
-            raise ValueError("duplicate content in different leakage groups")
-        raw_hashes[raw_hash] = entry["leakage_group"]
+        if entry.get("capture_status", "ok") == "ok":
+            if raw_hash in raw_hashes and raw_hashes[raw_hash] != entry["leakage_group"]:
+                raise ValueError("duplicate content in different leakage groups")
+            raw_hashes[raw_hash] = entry["leakage_group"]
         # Test files stay closed in routine development.
         if entry["split"] not in splits:
             continue
+        if entry.get("capture_status", "ok") != "ok":
+            raise ValueError(f"capture is unavailable: {entry['id']}")
 
         def resolve(relative):
             resolved = (path.parent / relative).resolve()

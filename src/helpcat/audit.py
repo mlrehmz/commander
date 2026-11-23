@@ -83,6 +83,20 @@ def audit_catalog(catalog):
                         issue(
                             path, "transformation", "Expanded alias does not match source notation."
                         )
+                elif rule == "expand-repeated-short-alias":
+                    match = re.fullmatch(r"-([A-Za-z])(?:\|\1{2,})+", literal)
+                    expected = (
+                        {"-" + match[1] * len(part.lstrip("-")) for part in literal.split("|")}
+                        if match
+                        else set()
+                    )
+                    if normalized not in expected:
+                        issue(
+                            path,
+                            "transformation",
+                            "Expanded short alias does not match repeated-prefix notation.",
+                        )
+                    expected = None
                 elif rule == "declaration-value-notation":
                     if normalized not in ("none", "required", "optional", "unknown"):
                         issue(path, "transformation", "Invalid arity interpretation.")

@@ -1,10 +1,12 @@
+import hashlib
+import json
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection/expansion"))
-from prepare_dataset import group_project_pages
+from prepare_dataset import annotation_status, group_project_pages
 
 
 def capture(identifier, project="bun", split="train", command_path=None):
@@ -58,3 +60,47 @@ def test_rejects_a_project_split_mismatch():
 
     with pytest.raises(ValueError, match="multiple splits"):
         group_project_pages(rows, {"bun"})
+
+
+def test_annotation_status_requires_a_hash_bound_source_audit(tmp_path):
+    identifier = "demo-root"
+    packet = {"adjudicated": True, "canonical_sha256": "a" * 64, "reference": {}}
+    packet_bytes = json.dumps(packet).encode()
+    packet_path = tmp_path / "corpus/annotations/adjudicated" / f"{identifier}.json"
+    audit_path = tmp_path / "corpus/annotations/audit" / f"{identifier}.json"
+    packet_path.parent.mkdir(parents=True)
+    audit_path.parent.mkdir(parents=True)
+    packet_path.write_bytes(packet_bytes)
+    checks = {
+        key: "pass"
+        for key in (
+            "packet_validation",
+            "evidence_bounds_and_literal_fidelity",
+            "alias_token_boundaries",
+            "transformations_and_provenance",
+            "explicit_declarations_and_advertised_entries",
+            "all_line_labels_and_final_empty_line",
+        )
+    }
+    audit_path.write_text(
+        json.dumps(
+            {
+                "audit_version": 1,
+                "auditor": "reviewer",
+                "producer": "agent",
+                "no_model_predictions_used": True,
+                "page": {
+                    "id": identifier,
+                    "canonical_sha256": packet["canonical_sha256"],
+                    "adjudicated_packet_sha256": hashlib.sha256(packet_bytes).hexdigest(),
+                    "remaining_source_evidence_omissions_detected": False,
+                    "findings": [],
+                    "checks": checks,
+                },
+            }
+        )
+    )
+
+    assert annotation_status(tmp_path, identifier) == "audited"
+    packet_path.write_text(json.dumps({**packet, "extra": True}))
+    assert annotation_status(tmp_path, identifier) == "review_required"

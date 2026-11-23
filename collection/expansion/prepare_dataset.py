@@ -34,15 +34,59 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def annotation_status(root, identifier, pilot_ids=()):
+    if identifier in pilot_ids:
+        return "audited"
+    packet_path = root / "corpus/annotations/adjudicated" / f"{identifier}.json"
+    if not packet_path.is_file():
+        return "adjudication_pending"
+    audit_path = root / "corpus/annotations/audit" / f"{identifier}.json"
+    if not audit_path.is_file():
+        return "audit_pending"
+    packet_bytes = packet_path.read_bytes()
+    packet = json.loads(packet_bytes)
+    audit = load(audit_path)
+    page = audit.get("page", {})
+    checks = page.get("checks")
+    required = {
+        "packet_validation",
+        "evidence_bounds_and_literal_fidelity",
+        "alias_token_boundaries",
+        "transformations_and_provenance",
+        "explicit_declarations_and_advertised_entries",
+        "all_line_labels_and_final_empty_line",
+    }
+    valid = (
+        audit.get("audit_version") == 1
+        and audit.get("no_model_predictions_used") is True
+        and audit.get("auditor")
+        and audit.get("producer") in {"agent", "human"}
+        and packet.get("adjudicated") is True
+        and "reference" in packet
+        and page.get("id") == identifier
+        and page.get("canonical_sha256") == packet.get("canonical_sha256")
+        and page.get("adjudicated_packet_sha256") == hashlib.sha256(packet_bytes).hexdigest()
+        and page.get("remaining_source_evidence_omissions_detected") is False
+        and not page.get("findings")
+        and isinstance(checks, dict)
+        and required <= checks.keys()
+        and all(value == "pass" for value in checks.values())
+    )
+    return "audited" if valid else "review_required"
+
+
 def receipt_paths(root, splits, assignments, planned):
-    # Read receipts first so payloads from unselected splits remain unopened.
-    paths = sorted((root / "corpus/intake").glob("*.receipt.json"))
-    paths += sorted((root / "corpus/intake/expansion").glob("*/*.receipt.json"))
-    if set(splits) & {"cobra_test", "clap_test"}:
-        for family in ("cobra", "clap"):
-            split = family + "_test"
-            if split in splits:
-                paths += sorted((root / ".helpcat-heldout" / family).glob("*.receipt.json"))
+    # Receipts can contain captured output, so open only requested split folders.
+    paths = []
+    if "train" in splits:
+        paths.extend(sorted((root / "corpus/intake").glob("*.receipt.json")))
+    for split in ("train", "dev", "familiar_test"):
+        if split in splits:
+            paths.extend(sorted((root / "corpus/intake/expansion" / split).glob("*.receipt.json")))
+    for family in ("cobra", "clap"):
+        split = family + "_test"
+        if split in splits:
+            paths.extend(sorted((root / ".helpcat-heldout" / family).glob("*.receipt.json")))
     selected = []
     for path in paths:
         stored = load(path)
@@ -109,7 +153,7 @@ def main(argv=None):
         row["project"]: row for row in load(EXPANSION / "python-family-survey.json")["projects"]
     }
     native = {row["project"]: row for row in load(EXPANSION / "native-survey.json")["projects"]}
-    audited = {row["id"]: row for row in pilot}
+    pilot_ids = {row["id"] for row in pilot}
     rows = []
     shingles = defaultdict(set)
     captures = []
@@ -144,7 +188,7 @@ def main(argv=None):
                 "reserved_split": assignments[project],
                 "candidate_leakage_group": group,
                 "source_family": family,
-                "annotation_status": "audited" if item["id"] in audited else "pending",
+                "annotation_status": annotation_status(ROOT, item["id"], pilot_ids),
             }
         )
     expected = {project for project, split in assignments.items() if split in args.splits}
@@ -180,11 +224,20 @@ def main(argv=None):
                     "cross_split": assignments[left] != assignments[right],
                 }
             )
-    pending = {
+    annotation_queue = {
         split: sorted(
             row["id"]
             for row in rows
-            if row["reserved_split"] == split and row["annotation_status"] == "pending"
+            if row["reserved_split"] == split and row["annotation_status"] == "adjudication_pending"
+        )
+        for split in ("dev", "train", "familiar_test", "cobra_test", "clap_test")
+    }
+    audit_queue = {
+        split: sorted(
+            row["id"]
+            for row in rows
+            if row["reserved_split"] == split
+            and row["annotation_status"] in {"audit_pending", "review_required"}
         )
         for split in ("dev", "train", "familiar_test", "cobra_test", "clap_test")
     }
@@ -197,7 +250,8 @@ def main(argv=None):
                 "cross_split_candidate_groups": crossing,
                 "exact_capture_duplicates": duplicates,
                 "similarity_review_queue": similarity_flags,
-                "primary_annotation_queue": pending,
+                "primary_annotation_queue": annotation_queue,
+                "source_audit_queue": audit_queue,
             },
             indent=2,
         )

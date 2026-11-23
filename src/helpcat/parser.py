@@ -5,7 +5,10 @@ import re
 
 from .core import LABELS, canonicalize, field, validate_catalog
 
-TOKEN = re.compile(r"--(?:\[no-\])?[A-Za-z0-9][\w-]*|-[A-Za-z0-9?]")
+TOKEN = re.compile(
+    r"--(?:\[no-\])?[A-Za-z0-9][\w-]*|-([A-Za-z])(?:\|\1{2,})+|"
+    r"-[A-Za-z][A-Za-z0-9_-]+(?= [A-Za-z_<\[{])|-[A-Za-z0-9?]"
+)
 META_ATOM = r"[A-Za-z_][A-Za-z0-9_:.-]*(?:,[A-Za-z0-9_:.-]+)*(?:\[[^\[\]]+\])?"
 META = re.compile(
     r"<[^<>\s]+>|\{[^{}]+\}|\[[^\[\]]+\]|"
@@ -15,6 +18,7 @@ META = re.compile(
     + r")?"
     + r"(?=$| {2,}|\t|\s*[,|/]\s*-)"
 )
+TYPE_MARKER = re.compile(r"\((boolean|string|int)\)", re.IGNORECASE)
 HEADING = re.compile(r"^\s*([A-Za-z][\w /-]*):\s*$")
 
 ENTRY = re.compile(r"^\s*([A-Za-z0-9_][\w.*-]*)(?: +\(([\w,-]+)\))?(?:(?: {2,}|\t+)(\S.*))?\s*$")
@@ -39,7 +43,7 @@ def tokenize(line):
     """Read a declaration prefix; leave prose to the assembler."""
     pos, content_end, boxed = content_bounds(line)
     line = line[:content_end]
-    tokens, meta, arity = [], None, "unknown"
+    tokens, meta, type_span, arity = [], None, None, "unknown"
     end = pos
     while True:
         match = TOKEN.match(line, pos)
@@ -61,11 +65,17 @@ def tokenize(line):
                 value_pos += 1
             elif line[pos : pos + 1] == " " and line[pos : pos + 2] != "  ":
                 value_pos += 1
-            m = (
-                META.match(line, value_pos)
-                if value_pos > pos or line[pos : pos + 1] in "<[{"
-                else None
-            )
+            type_match = TYPE_MARKER.match(line, value_pos) if value_pos > pos else None
+            if type_match:
+                type_span = (type_match.start(1), type_match.end(1))
+                end = pos = type_match.end()
+                m = None
+            else:
+                m = (
+                    META.match(line, value_pos)
+                    if value_pos > pos or line[pos : pos + 1] in "<[{"
+                    else None
+                )
             if m:
                 value = (m.start(), m.end())
                 end = pos = m.end()
@@ -91,7 +101,7 @@ def tokenize(line):
     if rest.strip() and not re.match(r"(?: {2,}|\t+)", rest):
         return None
     desc = end + len(rest) - len(rest.lstrip())
-    return tokens, meta, arity, desc
+    return tokens, meta, arity, desc, type_span
 
 
 class RulesTagger:
@@ -222,7 +232,12 @@ def assemble(source, command_path, predictions, engine):
         if label in ("option_declaration", "option_continuation"):
             if line.rstrip().endswith(","):
                 prefix = tokenize(line.rstrip()[:-1])
-                if prefix and score >= engine.threshold:
+                next_is_option = idx < len(lines) and predictions[idx][0] in (
+                    "option_declaration",
+                    "option_continuation",
+                )
+                next_has_tokens = next_is_option and tokenize(lines[idx].rstrip().removesuffix(","))
+                if prefix and next_has_tokens and score >= engine.threshold:
                     pending.extend(field(lines, [(idx, a, b)]) for _, a, b in prefix[0])
                     active = None
                     continue
@@ -231,11 +246,23 @@ def assemble(source, command_path, predictions, engine):
                 cat["diagnostics"].append(f"line {idx}: ambiguous or rejected declaration")
                 active = None
                 continue
-            tokens, meta, arity, desc = parsed
+            tokens, meta, arity, desc, type_span = parsed
             _, content_end, _ = content_bounds(line)
             aliases, pending = pending, []
             for value, start, end in tokens:
-                if "[no-]" in value:
+                repeated = re.fullmatch(r"-([A-Za-z])(?:\|\1{2,})+", value)
+                if repeated:
+                    letter = repeated[1]
+                    for item in value.split("|"):
+                        aliases.append(
+                            field(
+                                lines,
+                                [(idx, start, end)],
+                                value="-" + letter * (len(item) - (item.startswith("-"))),
+                                rule="expand-repeated-short-alias",
+                            )
+                        )
+                elif "[no-]" in value:
                     for expanded in (value.replace("[no-]", ""), value.replace("[no-]", "no-")):
                         aliases.append(
                             field(
@@ -257,7 +284,7 @@ def assemble(source, command_path, predictions, engine):
                 else None,
                 "takes_value": True if arity in ("required", "optional") else None,
                 "required_presence": None,
-                "type": None,
+                "type": field(lines, [(idx, *type_span)]) if type_span else None,
                 "default": None,
                 "choices": None,
                 "description": field(lines, [(idx, desc, content_end)])
