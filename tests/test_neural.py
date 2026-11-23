@@ -170,3 +170,11 @@ def test_neural_evaluation_stops_at_an_expired_deadline():
     pages = [(["usage"], [{"start": 0, "end": 1}])]
     with pytest.raises(TimeoutError, match="deadline"):
         _evaluate(object(), pages, deadline=time.monotonic() - 1)
+
+
+def test_checkpoint_schedule_starts_after_restored_elapsed_time():
+    from helpcat.training import _next_checkpoint_after
+
+    assert _next_checkpoint_after(0, 600) == 600
+    assert _next_checkpoint_after(600, 600) == 1200
+    assert _next_checkpoint_after(3000.6, 600) == 3600

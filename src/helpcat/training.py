@@ -145,6 +145,11 @@ def _training_loss(model, optimizer, records):
     return float(loss.detach())
 
 
+def _next_checkpoint_after(elapsed_seconds, checkpoint_seconds):
+    """Return the next checkpoint boundary after the time already elapsed."""
+    return (int(elapsed_seconds // checkpoint_seconds) + 1) * checkpoint_seconds
+
+
 def run_neural_overfit_gate(
     pages,
     output_dir,
@@ -385,7 +390,7 @@ def train_neural_seed(
             best_macro_f1 = best_cross_entropy = best_step = None
 
         started = time.monotonic()
-        next_checkpoint = checkpoint_seconds
+        next_checkpoint = _next_checkpoint_after(elapsed_before, checkpoint_seconds)
         steps_this_run = 0
 
         def session(elapsed):
