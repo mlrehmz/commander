@@ -6,7 +6,9 @@ from pathlib import Path
 from .parser import ParserEngine, RulesTagger
 
 
-def load_engine(name="rules", *, model=None, policy=None):
+def load_engine(name="rules", *, model=None, policy=None, cache=None):
+    if cache is not None and name != "neural":
+        raise ValueError("feature cache is only supported by the neural engine")
     if name == "rules":
         tagger = RulesTagger()
     elif name == "crf":
@@ -25,7 +27,7 @@ def load_engine(name="rules", *, model=None, policy=None):
         payload = torch.load(model, map_location="cpu", weights_only=True)
         network = LineModel(use_cnn=payload["model_config"]["use_cnn"])
         restore_checkpoint(model, network)
-        tagger = NeuralTagger(network)
+        tagger = NeuralTagger(network, cache=cache)
     else:
         raise ValueError(f"unknown engine: {name}")
     config = json.loads(Path(policy).read_text()) if policy else {}

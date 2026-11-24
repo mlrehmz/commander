@@ -23,6 +23,22 @@ def test_real_neural_handoff_preserves_full_evidence():
     assert cat["flags"][0]["arity"]["value"] == "required"
 
 
+def test_rules_backstop_changes_only_missing_option_labels():
+    from helpcat.hybrid import RulesOptionBackstop
+
+    class Learned:
+        def predict(self, lines):
+            return [("prose", 0.8), ("prose", 0.6), ("prose", 0.7)]
+
+    lines = ["Options:", "  --name NAME  A name", "  explanatory prose"]
+    result = RulesOptionBackstop(Learned()).predict(lines)
+    assert result == [
+        ("prose", 0.8),
+        ("option_declaration", 0.99),
+        ("prose", 0.7),
+    ]
+
+
 def test_checkpoint_restores_optimizer_rng_and_next_step(tmp_path):
     from helpcat.neural import LineModel, tensor_batch
     from helpcat.features import extract_features
@@ -62,7 +78,7 @@ def test_checkpoint_restores_optimizer_rng_and_next_step(tmp_path):
         restore_checkpoint(path, recovered, resumed_optimizer, expected_revision="changed")
 
 
-def test_explicit_neural_engine_loads_checkpoint_and_policy(tmp_path):
+def test_explicit_neural_engine_loads_checkpoint_policy_and_feature_cache(tmp_path):
     import json
     from helpcat.engines import load_engine
     from helpcat.neural import LineModel
@@ -83,10 +99,19 @@ def test_explicit_neural_engine_loads_checkpoint_and_policy(tmp_path):
             {"engine": "neural", "version": "smoke-1", "threshold": 0.0, "calibrated": False}
         )
     )
-    engine = load_engine("neural", model=path, policy=policy)
+    cache = tmp_path / "features"
+    engine = load_engine("neural", model=path, policy=policy, cache=cache)
     assert engine.tagger.name == "neural"
     assert len(engine.tagger.predict(["Options:", "  -v  Details"])) == 2
+    assert list(cache.glob("*.json"))
     assert not engine.calibrated
+
+
+def test_feature_cache_is_rejected_for_non_neural_engines():
+    from helpcat.engines import load_engine
+
+    with pytest.raises(ValueError, match="only supported by the neural engine"):
+        load_engine("rules", cache="unused")
 
 
 def test_neural_training_saves_and_resumes_seed_checkpoints(tmp_path):

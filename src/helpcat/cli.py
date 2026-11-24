@@ -31,6 +31,7 @@ def main(argv=None):
     parse.add_argument("--engine", choices=["rules", "crf", "neural"], default="rules")
     parse.add_argument("--model")
     parse.add_argument("--policy")
+    parse.add_argument("--cache-dir", help="reuse versioned neural input features")
     q = sub.add_parser("query")
     q.add_argument("catalog")
     q.add_argument("--flag", required=True)
@@ -46,7 +47,9 @@ def main(argv=None):
                     digest.update(chunk)
                     raw.extend(chunk[: max(0, 1048577 - len(raw))])
                 raw = bytes(raw)
-            engine = load_engine(args.engine, model=args.model, policy=args.policy)
+            engine = load_engine(
+                args.engine, model=args.model, policy=args.policy, cache=args.cache_dir
+            )
             try:
                 text = raw.decode("utf-8")
             except UnicodeError:

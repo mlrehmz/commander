@@ -26,6 +26,10 @@ uv run helpcat parse help.txt --command tar
 uv run helpcat query catalog.json --flag=-x
 ```
 
+Repeated neural parses can reuse versioned input features with `--engine neural --model
+MODEL --policy POLICY --cache-dir PATH`. The cache is optional and content-addressed; it
+does not reuse predictions or extracted evidence from a different help page.
+
 Use the library directly:
 
 ```python

@@ -48,6 +48,39 @@ Repeat the final evaluator command for seeds 29 and 43 and for `--engine crf` wi
 CRF model path. Add `--resume` only after an interrupted neural run; do not reuse
 checkpoints from another code revision.
 
+The local option-backstop study has a repository-owned nested runner. It loads only
+`train` payloads, connects projects and shared leakage groups before making three outer
+folds, and uses a separate grouped inner validation subset for checkpoint selection. The
+outer fold is never used for checkpoint selection:
+
+```sh
+uv run --locked --group dev --group research --group neural \
+  python collection/expansion/cv_rules_backstop.py \
+  --manifest corpus/manifests/expansion-local.json \
+  --output-dir artifacts/helpcat-rules-backstop-cv \
+  --budget-seconds 600
+```
+
+The runner compares the neural tagger with one fixed, experimental rules-option
+backstop. Its outputs remain in ignored local artifacts. For an end-to-end development
+operating-point sweep, use:
+
+```sh
+uv run --locked --group dev --group research --group neural \
+  python collection/expansion/calibrate_dev.py \
+  --manifest corpus/manifests/expansion-local.json \
+  --model artifacts/expansion-neural/seed-17-best.pt \
+  --output artifacts/helpcat-rules-backstop-dev.json \
+  --rules-option-backstop \
+  --cache-dir artifacts/helpcat-feature-cache
+```
+
+The sweep selects among distinct option-score boundaries using assembled flag precision,
+accepted-record coverage, project-macro recall, and a clean evidence audit. It does not
+certify a release engine: these checkpoints were selected on the same dev split, and the
+calibration, resource, and freeze requirements apply. The underlying manifests,
+captures, annotations, model files, and detailed scores are not distributed.
+
 | Engine | Dev line macro-F1 | Dev option precision | Dev option recall | Evidence audit issues |
 | --- | ---: | ---: | ---: | ---: |
 | CRF | 0.573 | 1.000 | 0.840 | 0 |

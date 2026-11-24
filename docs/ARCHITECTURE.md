@@ -20,7 +20,11 @@ Do not provide fake model weights or infer a calibration result from synthetic u
 fixtures. Framework adapters require the separate survey gate.
 
 Remaining authority: captures and adjudicated annotation files, then frozen split
-manifests. Features and models are derived and must carry configuration hashes.
+manifests. Features and models are derived and must carry configuration hashes. The
+neural feature cache is optional and exact-input only: it reuses versioned features for
+identical canonical help text. It does not reuse labels, records, or evidence across
+different pages. A recursive caller may share one loaded engine and cache directory
+across nodes; cache speedups are workload-dependent.
 
 ## Neural implementation scaffold
 
