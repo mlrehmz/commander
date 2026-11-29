@@ -120,5 +120,5 @@ uv run --locked --group dev --group neural python collection/expansion/benchmark
   --model artifacts/expansion-neural/seed-43-best.pt --threshold 0
 ```
 
-These measurements make seed 43 the development candidate. Three Cobra capture attempts
-are unavailable. Any independent evaluation should follow the registered protocol.
+These measurements make seed 43 the development candidate. The Any independent
+evaluation should follow the registered protocol.

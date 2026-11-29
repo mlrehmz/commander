@@ -24,6 +24,36 @@ def result_rows(path):
     return value.get("attempts", []) if isinstance(value, dict) else value
 
 
+def successful_retries():
+    retries = {}
+    for results_path in sorted(EXPANSION.glob("*-retry-results.json")):
+        plan_path = results_path.with_name(results_path.name.replace("-results", "-plan"))
+        plan = read(plan_path)
+        plans = {row["id"]: row for row in plan["captures"]}
+        for result in result_rows(results_path):
+            identifier = result["id"]
+            if result["status"] != "ok":
+                continue
+            if identifier in retries:
+                raise ValueError(f"multiple successful retries for {identifier}")
+            retries[identifier] = plans[identifier], result, plan["image"]
+    return retries
+
+
+def familiar_formatter(plan, survey, *, image):
+    if plan.get("family", "unknown") != "unknown":
+        return plan["family"]
+    if (
+        survey.get("status") == "source_verified"
+        and survey.get("tool_version") == plan["tool_version"]
+        and survey.get("image") == image
+        and len(plan["command_path"]) == 1
+        and plan["command_path"][0] in survey.get("commands_traced", ())
+    ):
+        return survey.get("formatter_family") or "unknown"
+    return "unknown"
+
+
 def relative(path, base):
     return Path(os.path.relpath(path, base)).as_posix()
 
@@ -89,8 +119,7 @@ def main(argv=None):
         entries.append(entry)
 
     statuses = {row["id"]: row for row in result_rows(EXPANSION / "capture-results.json")}
-    for path in sorted(EXPANSION.glob("*-retry-results.json")):
-        statuses.update({row["id"]: row for row in result_rows(path)})
+    retries = successful_retries()
     survey_by_split = {}
     for split in ("cobra_test", "clap_test"):
         family = split.removesuffix("_test")
@@ -99,7 +128,11 @@ def main(argv=None):
         results = read(EXPANSION / f"{family}-capture-results.json")
         statuses.update({row["id"]: row for row in results})
 
-    heldout_plans = [item for item in read(EXPANSION / "familiar_test-plan.json")["captures"]]
+    familiar_plan = read(EXPANSION / "familiar_test-plan.json")
+    python_surveys = {
+        row["project"]: row for row in read(EXPANSION / "python-family-survey.json")["projects"]
+    }
+    heldout_plans = list(familiar_plan["captures"])
     for split in ("cobra_test", "clap_test"):
         family = split.removesuffix("_test")
         heldout_plans.extend(read(EXPANSION / f"{family}-capture-plan.json")["captures"])
@@ -111,14 +144,22 @@ def main(argv=None):
             if "reserved_split" in plan
             else ("cobra_test" if plan.get("family") == "cobra" else "clap_test")
         )
+        if assignments.get(project) != split:
+            raise ValueError(f"split assignment changed for {project}")
+        result = statuses.get(identifier)
+        image = familiar_plan["image"]
+        if identifier in retries:
+            retry_plan, result, image = retries[identifier]
+            if any(retry_plan[key] != plan[key] for key in ("project", "command_path")):
+                raise ValueError(f"retry does not match reserved capture: {identifier}")
+            plan = {**plan, **retry_plan}
+        if result is None:
+            raise ValueError(f"no capture status/hash for reserved project: {identifier}")
         family = (
             split.removesuffix("_test")
             if split in ("cobra_test", "clap_test")
-            else plan.get("family", "unknown")
+            else familiar_formatter(plan, python_surveys.get(project, {}), image=image)
         )
-        result = statuses.get(identifier)
-        if result is None:
-            raise ValueError(f"no capture status/hash for reserved project: {identifier}")
         survey = survey_by_split.get(split, {}).get(project, {})
         license_path = plan.get("license_evidence")
         if not license_path and split in survey_by_split:

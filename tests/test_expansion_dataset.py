@@ -8,6 +8,48 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection/expansion"))
 from prepare_dataset import annotation_status, group_project_pages
 from evaluate_dev import classification_metrics
+import prepare_experiment_manifest as manifest_builder
+
+
+def test_successful_retries_keep_their_own_plans(tmp_path, monkeypatch):
+    expansion = tmp_path / "expansion"
+    expansion.mkdir()
+    plan = {
+        "image": "sha256:" + "a" * 64,
+        "captures": [{"id": "demo-root", "project": "demo", "command": ["demo", "--help"]}],
+    }
+    result = {
+        "attempts": [
+            {"id": "demo-root", "status": "ok", "sha256": "b" * 64},
+            {"id": "other-root", "status": "timeout", "sha256": "c" * 64},
+        ]
+    }
+    (expansion / "demo-retry-plan.json").write_text(json.dumps(plan))
+    (expansion / "demo-retry-results.json").write_text(json.dumps(result))
+    monkeypatch.setattr(manifest_builder, "EXPANSION", expansion)
+
+    retries = manifest_builder.successful_retries()
+
+    assert retries == {
+        "demo-root": (
+            plan["captures"][0],
+            result["attempts"][0],
+            plan["image"],
+        )
+    }
+
+
+def test_familiar_formatter_requires_a_matching_capture_environment():
+    plan = {"tool_version": "1.0", "command_path": ["example"], "family": "unknown"}
+    survey = {
+        "status": "source_verified",
+        "tool_version": "1.0",
+        "commands_traced": ["example"],
+        "formatter_family": "click",
+        "image": "survey-image",
+    }
+    assert manifest_builder.familiar_formatter(plan, survey, image="survey-image") == "click"
+    assert manifest_builder.familiar_formatter(plan, survey, image="retry-image") == "unknown"
 
 
 def capture(identifier, project="bun", split="train", command_path=None):
