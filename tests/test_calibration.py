@@ -31,6 +31,23 @@ def test_threshold_sweep_measures_assembled_catalogs_end_to_end():
     assert full["evidence_audit_issues"] == partial["evidence_audit_issues"] == 0
 
 
+def test_operating_point_uses_audit_for_its_catalog_state(monkeypatch):
+    predictions = [
+        [("section_heading", 1.0), ("option_declaration", 0.4), ("option_declaration", 0.8)]
+    ]
+
+    def audit(catalog):
+        return ["issue"] if len(catalog["flags"]) == 1 else []
+
+    monkeypatch.setattr("helpcat.calibration.audit_catalog", audit)
+    rows = evaluate_thresholds([sample_page()], predictions, version="test")
+    assert {row["accepted_flag_records"]: row["evidence_audit_issues"] for row in rows} == {
+        2: 0,
+        1: 1,
+        0: 0,
+    }
+
+
 def test_threshold_candidates_cover_distinct_score_outcomes():
     candidates = threshold_candidates([[("option_declaration", 0.5)]])
     assert 0.5 in candidates

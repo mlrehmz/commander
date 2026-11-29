@@ -1,6 +1,7 @@
 # HelpCat documentation
 
-Start here, then follow the track that matches your task.
+For a quick overview, start with the [project README](../README.md), then see the
+[architecture](ARCHITECTURE.md) and [development results](COMPARISON.md).
 
 ## Use the parser
 

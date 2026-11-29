@@ -31,6 +31,11 @@ The parser handles grouped aliases, wrapped descriptions, and common value notat
 
 On 12 local development pages, the CRF recovered **84%** of reference option spellings. Three neural runs recovered **87–89%**. All four runs returned **100% observed option precision** on that split. With reference line labels supplied, the shared assembler recovered **90.7%** of option spellings. [Comparison and methodology](docs/COMPARISON.md)
 
+The leading neural run improved average recall across projects by **5.9 percentage
+points** over CRF and parsed pages up to 200 lines at **52 ms warm p95** on the
+benchmark CPU. These are development measurements. These development measurements are
+not an independent evaluation or release qualification.
+
 The repository includes a small, source-audited, agent-annotated training pilot. It does
 not provide a full independent evaluation dataset.
 

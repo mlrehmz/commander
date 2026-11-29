@@ -1,7 +1,9 @@
+EXPANSION_SCRIPTS := collection/expansion/prepare_dataset.py collection/expansion/prepare_experiment_manifest.py collection/expansion/evaluate_dev.py collection/expansion/calibrate_dev.py collection/expansion/cv_rules_backstop.py collection/expansion/benchmark_dev.py
+
 .PHONY: check synthetic-diagnostic assembler-gate final-evaluation
 check:
-	uv run --locked --group dev --group research --group neural ruff check src tests collection/*.py collection/expansion/prepare_dataset.py collection/expansion/prepare_experiment_manifest.py collection/expansion/evaluate_dev.py collection/expansion/calibrate_dev.py collection/expansion/cv_rules_backstop.py
-	uv run --locked --group dev --group research --group neural ruff format --check src tests collection/*.py collection/expansion/prepare_dataset.py collection/expansion/prepare_experiment_manifest.py collection/expansion/evaluate_dev.py collection/expansion/calibrate_dev.py collection/expansion/cv_rules_backstop.py
+	uv run --locked --group dev --group research --group neural ruff check src tests collection/*.py $(EXPANSION_SCRIPTS)
+	uv run --locked --group dev --group research --group neural ruff format --check src tests collection/*.py $(EXPANSION_SCRIPTS)
 	uv run --locked --group dev --group research --group neural pytest -q
 	uv run --locked python -m helpcat.experiment validate --manifest examples/synthetic-corpus/manifest.json
 

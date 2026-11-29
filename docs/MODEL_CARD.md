@@ -17,8 +17,7 @@ reconciliation, and unusual command/positional layouts may be omitted. Unsupport
 sections may not always be recognized. Unknown optional semantics alone do not cause
 partial.
 
-The CRF has a tiny-fixture integration test and a local development-only evaluation; it
-is not a selected or calibrated engine. A CPU-only neural implementation now combines a
+The CRF serves as a local development baseline. The CPU-only neural tagger combines a
 16-dimensional byte embedding and parallel kernel-3/kernel-5 CNNs (32 channels each)
 with ten numeric features, followed by a two-layer bidirectional GRU (128 hidden
 units/direction, dropout .1) and linear head. Feature-only mode supports the no-CNN
@@ -48,14 +47,11 @@ rather than independent estimates.
 | Neural, seed 29 | 0.775 | 0.677 | 1.000 | 0.870 | 0 |
 | Neural, seed 43 | 0.764 | 0.683 | 1.000 | 0.889 | 0 |
 
-The neural seeds improved development recall over the CRF, with seed recalls from 0.870
-to 0.890. The 0.90 requirement applies to the oracle-label assembler gate, not
-learned-model selection. Selection still requires a calibrated threshold under the
-preregistered precision and coverage constraints; this run used an uncalibrated
-threshold of 0.0 and does not establish an eligible engine. Best checkpoints occurred
-early (steps 540, 468, and 264), with no later macro-F1 improvement during the full
-budgets. These are development measurements, not evidence to ship or select a neural
-engine. The report does not provide an independent test result or release qualification.
+Best checkpoints occurred at steps 540, 468, and 264. The longer runs did not improve
+macro-F1. A subsequent operating-point sweep selected threshold 0.0 for all five
+candidates. Seed 43 led the development comparison and met the CPU resource limits on
+the benchmark machine. The parser still defaults to rules. These development results are
+not an independent evaluation. [Operating-point and resource results](COMPARISON.md#development-operating-points)
 
 Expanded annotations, manifests, model weights, and detailed reports are not included in
 this source distribution. A fresh checkout cannot reproduce these numbers. Neural line

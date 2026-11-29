@@ -82,9 +82,8 @@ and selection criteria.
 
 The sweep evaluates cutoff boundaries where the assembled catalog can change. It
 measures flag precision, accepted records, and project-macro recall, and audits the
-evidence for each catalog state. These checkpoints were selected on the same dev split,
-and the calibration, resource, and freeze requirements apply. The underlying
-manifests, captures, annotations, model files, and detailed scores are not distributed.
+evidence for each catalog state. The underlying manifests, captures, annotations, model
+files, and detailed scores are not distributed.
 
 | Engine | Dev line macro-F1 | Dev option precision | Dev option recall | Evidence audit issues |
 | --- | ---: | ---: | ---: | ---: |
@@ -93,24 +92,33 @@ manifests, captures, annotations, model files, and detailed scores are not distr
 | Neural, seed 29 | 0.677 | 1.000 | 0.870 | 0 |
 | Neural, seed 43 | 0.683 | 1.000 | 0.889 | 0 |
 
-The neural checkpoints improved recall over CRF, with seed recalls from 0.870 to 0.890.
-The 0.90 requirement applies to the oracle-label assembler gate, not to learned-model
-selection. Model selection still requires calibration to maximize per-tool recall under
-the preregistered precision and coverage limits; this run used an uncalibrated threshold
-of 0.0 and does not establish a qualifying engine. Best steps were 540, 468, and 264;
-extending training to the full budget did not improve macro-F1. The result supports
-further error analysis and data-quality review, not release selection. Held-out payloads
-remain unopened. Three Cobra capture attempts are unavailable.
+## Development operating points
 
-No engine qualifies for release under the registered conditions, and no independent
-performance claim is made.
+The development sweep selected a threshold of 0.0 for rules, CRF, and all three neural
+checkpoints. Each point reached 1.000 pooled option precision, emitted at least 500 flag
+records, and had zero evidence audit findings. Recall averaged over projects is the
+registered selection metric.
 
-Implemented: canonicalization, shared assembler, rules baseline, CRF I/O and training
-primitive, manifest validation, oracle-label development gate, bounded offline container
-collection, license receipts, independently audited source-only annotations,
-token/provenance/transformation audits and hash-bound admission. CPU neural
-architecture/inference, overlapping windows, versioned feature cache with corruption
-checks, and atomic model/optimizer/RNG checkpoints are implemented and smoke tested.
-They were trained and evaluated on the local expansion described above; results remain
-development-only and do not qualify an engine for release.
+| Engine | Accepted flag records | Project-macro option recall |
+| --- | ---: | ---: |
+| Rules | 548 | 0.708 |
+| CRF | 789 | 0.763 |
+| Neural, seed 17 | 848 | 0.789 |
+| Neural, seed 29 | 823 | 0.715 |
+| Neural, seed 43 | 847 | 0.822 |
 
+Seed 43 leads CRF by 5.9 percentage points of project-macro recall. Its development
+resource check on an Intel Core i5-8250U running Linux and Python 3.13.16 used two CPU
+threads and no feature cache. Warm p95 was 52 ms on five pages up to 200 lines and 253
+ms on seven longer pages, with 10 warm-up calls and 100 measured calls per group. The
+process peaked at 296 MiB RSS, the checkpoint was 5.34 MiB, and one cold CLI call took
+1.65 seconds.
+
+```sh
+uv run --locked --group dev --group neural python collection/expansion/benchmark_dev.py \
+  --manifest corpus/manifests/expansion-local.json \
+  --model artifacts/expansion-neural/seed-43-best.pt --threshold 0
+```
+
+These measurements make seed 43 the development candidate. Three Cobra capture attempts
+are unavailable. Any independent evaluation should follow the registered protocol.

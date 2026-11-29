@@ -1,6 +1,7 @@
 """End-to-end operating-point selection for development catalogs."""
 
 import math
+from bisect import bisect_right
 
 from .audit import audit_catalog
 from .parser import ParserEngine, assemble
@@ -13,11 +14,13 @@ SELECTION_LABELS = {
 }
 
 
+def _selection_scores(predictions):
+    return {score for label, score in predictions if label in SELECTION_LABELS}
+
+
 def threshold_candidates(page_predictions):
-    """Return every distinct boundary that can change the catalog."""
-    scores = {0.0, 1.0}
-    for predictions in page_predictions:
-        scores.update(score for label, score in predictions if label in SELECTION_LABELS)
+    """Return the cutoff values to report around catalog state changes."""
+    scores = {0.0, 1.0}.union(*map(_selection_scores, page_predictions))
     scores.update(math.nextafter(score, math.inf) for score in tuple(scores) if score < 1.0)
     return sorted(score for score in scores if 0.0 <= score <= 1.0)
 
@@ -32,7 +35,12 @@ def evaluate_thresholds(pages, page_predictions, *, version):
     # unchanged pages hundreds of times.
     page_states = []
     for (entry, source, annotation), predictions in zip(pages, page_predictions):
-        local_thresholds = threshold_candidates([predictions])
+        # A line remains accepted at its score and drops just above it.
+        local_thresholds = [0.0] + sorted(
+            math.nextafter(score, math.inf)
+            for score in _selection_scores(predictions)
+            if 0.0 <= score < 1.0
+        )
         expected = {
             (tuple(annotation["reference"]["command_path"]), alias["value"])
             for record in annotation["reference"]["flags"]
@@ -73,7 +81,7 @@ def evaluate_thresholds(pages, page_predictions, *, version):
         accepted_records = 0
         audit_issues = 0
         for entry, local_thresholds, states in page_states:
-            index = max(i for i, cutoff in enumerate(local_thresholds) if cutoff <= threshold)
+            index = bisect_right(local_thresholds, threshold) - 1
             counts = states[index]
             project = by_project.setdefault(entry["project"], {key: 0 for key in totals})
             for key, value in counts.items():
