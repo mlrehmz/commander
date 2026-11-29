@@ -49,6 +49,25 @@ Repeat the final evaluator command for seeds 29 and 43 and for `--engine crf` wi
 CRF model path. Add `--resume` only after an interrupted neural run; do not reuse
 checkpoints from another code revision.
 
+### Feature-only ablation
+
+Run the same three-seed protocol without character CNN inputs:
+
+```sh
+uv run --locked --group dev --group neural python -m helpcat.experiment train-neural \
+  --manifest corpus/manifests/expansion-local.json --no-cnn \
+  --output-dir artifacts/neural-no-cnn
+```
+
+The command runs the standard eight-page overfit gate, then trains the feature-only
+BiGRU for up to 90 minutes per seed. It keeps the feature geometry, lexical inputs,
+data, optimizer, and checkpoint selection fixed. Evaluate the resulting checkpoints with
+the same development evaluator and threshold sweep. The feature-only comparison uses the
+same development evaluation and threshold sweep. The mixed real/synthetic comparison
+requires an audited synthetic training set.
+
+### Rules backstop
+
 The local option-backstop study has a repository-owned nested runner. It loads only
 `train` payloads, connects projects and shared leakage groups before making three outer
 folds, and uses a separate grouped inner validation subset for checkpoint selection. The

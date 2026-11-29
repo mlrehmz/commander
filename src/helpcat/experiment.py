@@ -172,12 +172,15 @@ def main(argv=None):
     )
     parser.add_argument("--manifest", default="examples/synthetic-corpus/manifest.json")
     parser.add_argument("--output", default="artifacts/crf.model")
-    parser.add_argument("--output-dir", default="artifacts/neural")
+    parser.add_argument("--output-dir")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--no-cnn", action="store_true", help="train the feature-only ablation")
     args = parser.parse_args(argv)
     try:
         if args.resume and args.operation != "train-neural":
             raise ValueError("--resume is only supported by train-neural")
+        if args.no_cnn and args.operation != "train-neural":
+            raise ValueError("--no-cnn is only supported by train-neural")
         if args.operation == "final":
             raise ValueError(
                 "Final evaluation requires a frozen manifest, calibrated policy, and selected engine"
@@ -268,7 +271,8 @@ def main(argv=None):
                 )
             if not revision:
                 raise ValueError("could not identify the training code revision")
-            output_dir = Path(args.output_dir)
+            default_output = "artifacts/neural-no-cnn" if args.no_cnn else "artifacts/neural"
+            output_dir = Path(args.output_dir or default_output)
             training_pages = [
                 (source["canonical_text"], annotation["labels"])
                 for entry, source, annotation in pages
@@ -300,6 +304,7 @@ def main(argv=None):
                     checkpoint_seconds=CHECKPOINT_SECONDS,
                     threads=THREADS,
                     resume=args.resume,
+                    use_cnn=not args.no_cnn,
                 )
                 for seed in TRAIN_SEEDS
             ]
@@ -322,7 +327,7 @@ def main(argv=None):
                     "window_lines": WINDOW_SIZE,
                     "window_overlap": WINDOW_OVERLAP,
                     "window_batch_size": WINDOW_BATCH_SIZE,
-                    "architecture": "charcnn-bigru-1",
+                    "architecture": "features-bigru-1" if args.no_cnn else "charcnn-bigru-1",
                     "optimizer": "AdamW",
                     "learning_rate": LEARNING_RATE,
                     "gradient_clip": GRADIENT_CLIP,

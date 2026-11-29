@@ -286,6 +286,7 @@ def train_neural_seed(
     threads=THREADS,
     max_steps=None,
     resume=False,
+    use_cnn=True,
 ):
     """Train one CPU seed and keep resumable and dev-best checkpoints."""
     import torch
@@ -324,7 +325,7 @@ def train_neural_seed(
         "optimizer": "AdamW",
         "learning_rate": LEARNING_RATE,
         "gradient_clip": GRADIENT_CLIP,
-        "architecture": "charcnn-bigru-1",
+        "architecture": "charcnn-bigru-1" if use_cnn else "features-bigru-1",
     }
     settings_sha256 = hashlib.sha256(
         json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()
@@ -345,7 +346,7 @@ def train_neural_seed(
     torch.set_num_threads(threads)
     torch.use_deterministic_algorithms(True)
     try:
-        model = LineModel()
+        model = LineModel(use_cnn=use_cnn)
         optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
         if resume:
             state = restore_checkpoint(
@@ -364,7 +365,7 @@ def train_neural_seed(
             best_cross_entropy = state.get("best_cross_entropy")
             best_step = state.get("best_step")
             if best_path.exists():
-                best_model = LineModel()
+                best_model = LineModel(use_cnn=use_cnn)
                 best_state = restore_checkpoint(
                     best_path, best_model, expected_revision=code_revision
                 )

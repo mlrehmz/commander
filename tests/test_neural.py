@@ -114,7 +114,10 @@ def test_feature_cache_is_rejected_for_non_neural_engines():
         load_engine("rules", cache="unused")
 
 
-def test_neural_training_saves_and_resumes_seed_checkpoints(tmp_path):
+@pytest.mark.parametrize("use_cnn", [True, False])
+def test_neural_training_saves_and_resumes_seed_checkpoints(tmp_path, use_cnn):
+    import torch
+
     from helpcat.core import LABELS
     from helpcat.training import train_neural_seed
 
@@ -134,10 +137,13 @@ def test_neural_training_saves_and_resumes_seed_checkpoints(tmp_path):
         checkpoint_seconds=10,
         threads=1,
         max_steps=1,
+        use_cnn=use_cnn,
     )
     assert first["step"] == 1
     assert Path(first["best_checkpoint"]).exists()
     assert Path(first["latest_checkpoint"]).exists()
+    saved = torch.load(first["best_checkpoint"], map_location="cpu", weights_only=True)
+    assert saved["model_config"]["use_cnn"] is use_cnn
 
     resumed = train_neural_seed(
         train,
@@ -150,6 +156,7 @@ def test_neural_training_saves_and_resumes_seed_checkpoints(tmp_path):
         threads=1,
         max_steps=1,
         resume=True,
+        use_cnn=use_cnn,
     )
     assert resumed["step"] == 2
     with pytest.raises(ValueError, match="dataset mismatch"):
@@ -164,6 +171,7 @@ def test_neural_training_saves_and_resumes_seed_checkpoints(tmp_path):
             threads=1,
             max_steps=1,
             resume=True,
+            use_cnn=use_cnn,
         )
 
 
