@@ -111,6 +111,22 @@ files, and detailed scores are not distributed.
 | Neural, seed 29 | 0.677 | 1.000 | 0.870 | 0 |
 | Neural, seed 43 | 0.683 | 1.000 | 0.889 | 0 |
 
+### Catalog error analysis
+
+The development evaluator pools pages within each project before computing project
+averages. It reports percentile intervals from 2,000 project resamples, per-formatter
+option scores, and page status counts. Alias groups match by complete alias set and
+command scope. Field accuracy uses exactly matched groups with a known reference value,
+counts missing values as errors, and reports unsupported additions separately.
+Description comparison normalizes whitespace.
+
+For seed 43, the development interval for pooled spelling recall was 72.5–97.7% across
+12 projects. The sample contained zero spelling false positives, so resampling it
+produced a degenerate precision interval. The model matched 786 of 897 reference alias
+groups exactly and returned eight partial catalogs out of 12 pages. Among matched
+groups, seven arity values and six choice lists had no corresponding value in the
+reference. These diagnostics describe the development split used for selection.
+
 ## Development operating points
 
 The development sweep selected a threshold of 0.0 for rules, CRF, and all three neural

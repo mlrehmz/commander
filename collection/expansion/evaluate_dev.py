@@ -4,11 +4,13 @@ import argparse
 import hashlib
 import json
 import subprocess
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from helpcat.audit import audit_catalog
 from helpcat.corpus import load_manifest
 from helpcat.parser import ParserEngine, assemble
+from helpcat.reporting import field_metrics, field_summary, option_summary, project_intervals
 
 
 def sha256(path):
@@ -93,8 +95,6 @@ def main(argv=None):
     engine = ParserEngine(tagger=tagger, threshold=0.0, version=f"{args.engine}-uncalibrated-1")
     rows = []
     all_gold, all_predicted = [], []
-    total = {"tp": 0, "fp": 0, "fn": 0}
-    audit_issues = 0
     for entry, source, annotation in pages:
         lines = source["canonical_text"].split("\n")
         predictions = tagger.predict(lines)
@@ -102,16 +102,26 @@ def main(argv=None):
         all_gold.extend(annotation["labels"])
         all_predicted.extend(predicted_labels)
         prediction = assemble(source, tuple(entry["command_path"]), predictions, engine)
-        counts = record_metrics(annotation["reference"], prediction)
-        for key in total:
-            total[key] += counts[key]
-        issues = audit_catalog(prediction)
-        audit_issues += len(issues)
-        rows.append({"id": entry["id"], **counts, "evidence_audit_issues": len(issues)})
+        reference = annotation["reference"]
+        rows.append(
+            {
+                "id": entry["id"],
+                "project": entry["project"],
+                "family": entry["family"],
+                "status": prediction["status"],
+                "command_scope_matches": reference["command_path"] == prediction["command_path"],
+                **record_metrics(reference, prediction),
+                **field_metrics(reference, prediction),
+                "evidence_audit_issues": len(audit_catalog(prediction)),
+            }
+        )
 
     metrics = classification_metrics(all_gold, all_predicted)
+    families = defaultdict(list)
+    for row in rows:
+        families[row["family"]].append(row)
     result = {
-        "experiment_version": 1,
+        "experiment_version": 2,
         "evaluation_split": "dev",
         "development_only": True,
         "threshold": 0.0,
@@ -122,16 +132,16 @@ def main(argv=None):
         "model_sha256": sha256(args.model),
         "line_metrics": metrics,
         "record_metrics": {
-            **total,
-            "precision": total["tp"] / (total["tp"] + total["fp"])
-            if total["tp"] + total["fp"]
-            else None,
-            "recall": total["tp"] / (total["tp"] + total["fn"])
-            if total["tp"] + total["fn"]
-            else None,
-            "evidence_audit_issues": audit_issues,
-            "project_macro_precision": sum(row["precision"] or 0 for row in rows) / len(rows),
-            "project_macro_recall": sum(row["recall"] or 0 for row in rows) / len(rows),
+            **option_summary(rows),
+            "evidence_audit_issues": sum(row["evidence_audit_issues"] for row in rows),
+        },
+        "project_bootstrap": project_intervals(rows),
+        **field_summary(rows),
+        "command_scope_matches": sum(row["command_scope_matches"] for row in rows),
+        "page_status_counts": dict(Counter(row["status"] for row in rows)),
+        "per_family": {
+            name: {"pages": len(members), **option_summary(members)}
+            for name, members in sorted(families.items())
         },
         "per_page": rows,
     }
