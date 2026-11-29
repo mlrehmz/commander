@@ -59,7 +59,9 @@ def record_metrics(reference, prediction):
     }
 
 
-def load_tagger(name, model_path):
+def load_tagger(name, model_path, *, cache_dir=None):
+    if name == "rules":
+        return ParserEngine().tagger
     if name == "crf":
         from helpcat.crf import CRFTagger
 
@@ -72,7 +74,7 @@ def load_tagger(name, model_path):
     payload = torch.load(model_path, map_location="cpu", weights_only=True)
     model = LineModel(use_cnn=payload["model_config"]["use_cnn"])
     restore_checkpoint(model_path, model)
-    return NeuralTagger(model)
+    return NeuralTagger(model, cache=cache_dir)
 
 
 def main(argv=None):

@@ -20,10 +20,11 @@ evidence-audit issues. This oracle-label gate isolates the assembler; it is not 
 performance. The expanded corpus, annotations, model weights, and detailed reports are
 not included in this source distribution.
 
-The CRF and three neural seeds were trained and evaluated on those same development
-pages. Neural checkpoint selection also used this split, so the numbers below are not
-independent estimates. Neural training used 90 minutes per seed, two CPU threads, and
-ten-minute checkpoints; its overfit gate passed at 99.54% line accuracy in 75.1 seconds.
+The CRF and three neural seeds were trained on the training split and evaluated on the
+12 development pages. Neural checkpoint selection also used this split, so the numbers
+below are not independent estimates. Neural training used 90 minutes per seed, two CPU
+threads, and ten-minute checkpoints; its overfit gate passed at 99.54% line accuracy in
+75.1 seconds.
 
 To reproduce after the expanded corpus has been separately admitted locally:
 
@@ -75,11 +76,15 @@ uv run --locked --group dev --group research --group neural \
   --cache-dir artifacts/helpcat-feature-cache
 ```
 
-The sweep selects among distinct option-score boundaries using assembled flag precision,
-accepted-record coverage, project-macro recall, and a clean evidence audit. It does not
-certify a release engine: these checkpoints were selected on the same dev split, and the
-calibration, resource, and freeze requirements apply. The underlying manifests,
-captures, annotations, model files, and detailed scores are not distributed.
+Use `--engine rules` without `--model` for the rules baseline, or `--engine crf --model
+artifacts/expansion-crf.model` for the CRF baseline. Both use the same development split
+and selection criteria.
+
+The sweep evaluates cutoff boundaries where the assembled catalog can change. It
+measures flag precision, accepted records, and project-macro recall, and audits the
+evidence for each catalog state. These checkpoints were selected on the same dev split,
+and the calibration, resource, and freeze requirements apply. The underlying
+manifests, captures, annotations, model files, and detailed scores are not distributed.
 
 | Engine | Dev line macro-F1 | Dev option precision | Dev option recall | Evidence audit issues |
 | --- | ---: | ---: | ---: | ---: |

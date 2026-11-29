@@ -8,11 +8,13 @@ from .parser import ParserEngine, assemble
 SELECTION_LABELS = {
     "option_declaration",
     "option_continuation",
+    "subcommand_declaration",
+    "positional_declaration",
 }
 
 
 def threshold_candidates(page_predictions):
-    """Return every distinct boundary that can change flag records."""
+    """Return every distinct boundary that can change the catalog."""
     scores = {0.0, 1.0}
     for predictions in page_predictions:
         scores.update(score for label, score in predictions if label in SELECTION_LABELS)
@@ -29,7 +31,6 @@ def evaluate_thresholds(pages, page_predictions, *, version):
     # This is equivalent to evaluating every global boundary without reparsing
     # unchanged pages hundreds of times.
     page_states = []
-    audit_issues = 0
     for (entry, source, annotation), predictions in zip(pages, page_predictions):
         local_thresholds = threshold_candidates([predictions])
         expected = {
@@ -49,8 +50,6 @@ def evaluate_thresholds(pages, page_predictions, *, version):
                     version=version,
                 ),
             )
-            if threshold == 0.0:
-                audit_issues += len(audit_catalog(catalog))
             actual = {
                 (tuple(catalog["command_path"]), alias["value"])
                 for record in catalog["flags"]
@@ -62,6 +61,7 @@ def evaluate_thresholds(pages, page_predictions, *, version):
                     "fp": len(actual - expected),
                     "fn": len(expected - actual),
                     "accepted_flag_records": len(catalog["flags"]),
+                    "evidence_audit_issues": len(audit_catalog(catalog)),
                 }
             )
         page_states.append((entry, local_thresholds, states))
@@ -71,6 +71,7 @@ def evaluate_thresholds(pages, page_predictions, *, version):
         by_project = {}
         totals = {key: 0 for key in ("tp", "fp", "fn")}
         accepted_records = 0
+        audit_issues = 0
         for entry, local_thresholds, states in page_states:
             index = max(i for i, cutoff in enumerate(local_thresholds) if cutoff <= threshold)
             counts = states[index]
@@ -80,6 +81,7 @@ def evaluate_thresholds(pages, page_predictions, *, version):
                     totals[key] += value
                     project[key] += value
             accepted_records += counts["accepted_flag_records"]
+            audit_issues += counts["evidence_audit_issues"]
 
         project_precision, project_recall = [], []
         for counts in by_project.values():

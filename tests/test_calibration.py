@@ -38,11 +38,12 @@ def test_threshold_candidates_cover_distinct_score_outcomes():
     assert 1.0 in candidates
 
 
-def test_non_flag_scores_do_not_create_calibration_candidates():
+def test_entry_scores_create_calibration_candidates_for_catalog_audit():
     candidates = threshold_candidates(
         [[("option_declaration", 0.5), ("subcommand_declaration", 0.2)]]
     )
-    assert 0.2 not in candidates
+    assert 0.2 in candidates
+    assert math.nextafter(0.2, math.inf) in candidates
     assert 0.5 in candidates
     assert math.nextafter(0.5, math.inf) in candidates
 

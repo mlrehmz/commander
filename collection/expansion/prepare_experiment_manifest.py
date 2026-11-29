@@ -31,6 +31,7 @@ def relative(path, base):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=MANIFEST)
+    parser.add_argument("--inventory", type=Path, default=EXPANSION / "dataset-inventory.json")
     args = parser.parse_args(argv)
     output = args.output if args.output.is_absolute() else ROOT / args.output
     if output.parent.resolve() != (ROOT / "corpus/manifests").resolve():
@@ -38,7 +39,8 @@ def main(argv=None):
 
     pilot = read(ROOT / "corpus/manifests/pilot.json")
     pilot_entries = {entry["id"]: entry for entry in pilot["entries"]}
-    inventory = read(EXPANSION / "dataset-inventory.json")
+    inventory_bytes = args.inventory.read_bytes()
+    inventory = json.loads(inventory_bytes)
     proposal = read(EXPANSION / "split-proposal.json")
     assignments = {item["project"]: item["reserved_split"] for item in proposal["projects"]}
     plans = {}
@@ -165,7 +167,7 @@ def main(argv=None):
         "grouping_review_complete": False,
         "counts": counts,
         "input_hashes": {
-            "dataset_inventory": digest(EXPANSION / "dataset-inventory.json"),
+            "dataset_inventory": hashlib.sha256(inventory_bytes).hexdigest(),
             "split_proposal": digest(EXPANSION / "split-proposal.json"),
         },
         "entries": entries,
