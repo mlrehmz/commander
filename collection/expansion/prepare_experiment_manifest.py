@@ -40,13 +40,12 @@ def successful_retries():
     return retries
 
 
-def familiar_formatter(plan, survey, *, image):
+def familiar_formatter(plan, survey):
     if plan.get("family", "unknown") != "unknown":
         return plan["family"]
     if (
         survey.get("status") == "source_verified"
         and survey.get("tool_version") == plan["tool_version"]
-        and survey.get("image") == image
         and len(plan["command_path"]) == 1
         and plan["command_path"][0] in survey.get("commands_traced", ())
     ):
@@ -72,6 +71,9 @@ def main(argv=None):
     inventory_bytes = args.inventory.read_bytes()
     inventory = json.loads(inventory_bytes)
     proposal = read(EXPANSION / "split-proposal.json")
+    python_surveys = {
+        row["project"]: row for row in read(EXPANSION / "python-family-survey.json")["projects"]
+    }
     assignments = {item["project"]: item["reserved_split"] for item in proposal["projects"]}
     plans = {}
     for path in sorted(EXPANSION.glob("*-plan.json")):
@@ -89,6 +91,14 @@ def main(argv=None):
             raise ValueError(f"source audit is not complete: {identifier}")
         if identifier in pilot_entries:
             entry = dict(pilot_entries[identifier])
+            entry["family"] = familiar_formatter(
+                {
+                    "family": entry["family"],
+                    "tool_version": entry["tool_version"],
+                    "command_path": entry["command_path"],
+                },
+                python_surveys.get(project, {}),
+            )
         else:
             plan = plans[identifier]
             annotation = ROOT / "corpus/annotations/adjudicated" / f"{identifier}.json"
@@ -129,9 +139,6 @@ def main(argv=None):
         statuses.update({row["id"]: row for row in results})
 
     familiar_plan = read(EXPANSION / "familiar_test-plan.json")
-    python_surveys = {
-        row["project"]: row for row in read(EXPANSION / "python-family-survey.json")["projects"]
-    }
     heldout_plans = list(familiar_plan["captures"])
     for split in ("cobra_test", "clap_test"):
         family = split.removesuffix("_test")
@@ -147,9 +154,8 @@ def main(argv=None):
         if assignments.get(project) != split:
             raise ValueError(f"split assignment changed for {project}")
         result = statuses.get(identifier)
-        image = familiar_plan["image"]
         if identifier in retries:
-            retry_plan, result, image = retries[identifier]
+            retry_plan, result, _image = retries[identifier]
             if any(retry_plan[key] != plan[key] for key in ("project", "command_path")):
                 raise ValueError(f"retry does not match reserved capture: {identifier}")
             plan = {**plan, **retry_plan}
@@ -158,7 +164,7 @@ def main(argv=None):
         family = (
             split.removesuffix("_test")
             if split in ("cobra_test", "clap_test")
-            else familiar_formatter(plan, python_surveys.get(project, {}), image=image)
+            else familiar_formatter(plan, python_surveys.get(project, {}))
         )
         survey = survey_by_split.get(split, {}).get(project, {})
         license_path = plan.get("license_evidence")

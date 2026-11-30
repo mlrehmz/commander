@@ -39,17 +39,20 @@ def test_successful_retries_keep_their_own_plans(tmp_path, monkeypatch):
     }
 
 
-def test_familiar_formatter_requires_a_matching_capture_environment():
+def test_familiar_formatter_requires_matching_version_and_traced_command():
     plan = {"tool_version": "1.0", "command_path": ["example"], "family": "unknown"}
     survey = {
         "status": "source_verified",
         "tool_version": "1.0",
         "commands_traced": ["example"],
         "formatter_family": "click",
-        "image": "survey-image",
     }
-    assert manifest_builder.familiar_formatter(plan, survey, image="survey-image") == "click"
-    assert manifest_builder.familiar_formatter(plan, survey, image="retry-image") == "unknown"
+    assert manifest_builder.familiar_formatter(plan, survey) == "click"
+    assert manifest_builder.familiar_formatter({**plan, "tool_version": "2.0"}, survey) == "unknown"
+    assert (
+        manifest_builder.familiar_formatter({**plan, "command_path": ["other"]}, survey)
+        == "unknown"
+    )
 
 
 def capture(identifier, project="bun", split="train", command_path=None):
