@@ -36,6 +36,8 @@ points** over CRF and parsed pages up to 200 lines at **52 ms warm p95** on the
 benchmark CPU. These are development measurements. These development measurements are
 not an independent evaluation or release qualification.
 
+A three-seed feature-only ablation showed variable results and no consistent advantage over the CNN model on this same development split. [Comparison and methodology](docs/COMPARISON.md)
+
 The repository includes a small, source-audited, agent-annotated training pilot. It does
 not provide a full independent evaluation dataset.
 

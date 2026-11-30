@@ -62,9 +62,28 @@ uv run --locked --group dev --group neural python -m helpcat.experiment train-ne
 The command runs the standard eight-page overfit gate, then trains the feature-only
 BiGRU for up to 90 minutes per seed. It keeps the feature geometry, lexical inputs,
 data, optimizer, and checkpoint selection fixed. Evaluate the resulting checkpoints with
-the same development evaluator and threshold sweep. The feature-only comparison uses the
-same development evaluation and threshold sweep. The mixed real/synthetic comparison
-requires an audited synthetic training set.
+the same development evaluator and threshold sweep.
+
+All three feature-only seeds completed their 90-minute budgets. Their best checkpoints
+were selected on the same 12-page development split used below; these are development
+comparisons, not independent estimates. The sweep selected threshold 0.0 for every seed,
+with pooled option precision 1.000 and zero evidence-audit issues. No false-positive
+spellings appeared at any tested threshold.
+
+| Seed | Model | Accepted flag records | Pooled option recall | Project-macro option recall |
+| --- | --- | ---: | ---: | ---: |
+| 17 | CNN | 848 | 0.890 | 0.789 |
+| 17 | Feature-only | 811 | 0.858 | 0.777 |
+| 29 | CNN | 823 | 0.870 | 0.715 |
+| 29 | Feature-only | 821 | 0.868 | 0.785 |
+| 43 | CNN | 847 | 0.889 | 0.822 |
+| 43 | Feature-only | 824 | 0.870 | 0.783 |
+
+Across the three seeds, feature-only mean project-macro recall was 0.782, compared with
+0.775 for CNN; its mean pooled option recall was 0.865, compared with 0.883. The
+project-macro result was higher for feature-only on seed 29 and lower on seeds 17 and
+43. This small development comparison shows no consistent advantage for either
+architecture. A real/synthetic comparison requires a source-audited synthetic training set.
 
 ### Rules backstop
 
@@ -181,5 +200,6 @@ uv run --locked --group dev --group neural python collection/expansion/benchmark
   --model artifacts/expansion-neural/seed-43-best.pt --threshold 0
 ```
 
-These measurements make seed 43 the development candidate. The Any independent
-evaluation should follow the registered protocol.
+These measurements make seed 43 the current CNN development candidate; the feature-only
+ablation did not displace it. The Any independent evaluation should follow the
+registered protocol.

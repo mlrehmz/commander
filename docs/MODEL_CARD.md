@@ -20,9 +20,9 @@ partial.
 The CRF serves as a local development baseline. The CPU-only neural tagger combines a
 16-dimensional byte embedding and parallel kernel-3/kernel-5 CNNs (32 channels each)
 with ten numeric features, followed by a two-layer bidirectional GRU (128 hidden
-units/direction, dropout .1) and linear head. Feature-only mode supports the no-CNN
-ablation. Only first 48 bytes enter the CNN; full source stays available to
-assembly. Packed sequences exclude line padding.
+units/direction, dropout .1) and linear head. Feature-only mode removes the byte-CNN
+branch while keeping the same numeric features and BiGRU. Only the first 48 bytes enter
+the CNN; full source stays available to assembly. Packed sequences exclude line padding.
 
 Inference batches at most eight 256-line windows with 32 overlap, choosing each line's
 prediction from the window providing most context (earlier window wins ties). Features
@@ -50,7 +50,9 @@ rather than independent estimates.
 Best checkpoints occurred at steps 540, 468, and 264. The longer runs did not improve
 macro-F1. A subsequent operating-point sweep selected threshold 0.0 for all five
 candidates. Seed 43 led the development comparison and met the CPU resource limits on
-the benchmark machine. The parser still defaults to rules. These development results are
+the benchmark machine. The parser still defaults to rules. The three-seed feature-only
+comparison had variable results and did not show a consistent advantage; see the
+[ablation results](COMPARISON.md#feature-only-ablation). These development results are
 not an independent evaluation. [Operating-point and resource results](COMPARISON.md#development-operating-points)
 
 Expanded annotations, manifests, model weights, and detailed reports are not included in
