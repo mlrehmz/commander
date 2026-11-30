@@ -187,17 +187,27 @@ uninformative for release assurance.
 | Neural, seed 29 | 823 | 0.715 |
 | Neural, seed 43 | 847 | 0.822 |
 
-Seed 43 leads CRF by 5.9 percentage points of project-macro recall. Its development
-resource check on an Intel Core i5-8250U running Linux and Python 3.13.16 used two CPU
-threads and no feature cache. Warm p95 was 52 ms on five pages up to 200 lines and 253
-ms on seven longer pages, with 10 warm-up calls and 100 measured calls per group. The
-process peaked at 296 MiB RSS, the checkpoint was 5.34 MiB, and one cold CLI call took
-1.65 seconds.
+Seed 43 leads CRF by 5.9 percentage points of project-macro recall. A paired resource
+check compared its CNN checkpoint with the feature-only seed 43 checkpoint on an Intel
+Core i5-8250U running Linux and Python 3.13.16. Each run used two CPU threads, no
+feature cache, 10 warm-up calls, and 100 measured calls per page group.
+
+| Model | Warm p95, up to 200 lines | Warm p95, over 200 lines | Peak RSS | Checkpoint | Cold CLI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CNN, seed 43 | 65.4 ms | 259.7 ms | 438 MiB | 5.34 MiB | 2.30 s |
+| Feature-only, seed 43 | 65.7 ms | 256.8 ms | 438 MiB | 4.68 MiB | 2.30 s |
+
+This single paired check showed a smaller feature-only checkpoint but no clear latency
+or RSS reduction. Treat these as local development measurements, not performance
+guarantees.
 
 ```sh
 uv run --locked --group dev --group neural python collection/expansion/benchmark_dev.py \
   --manifest corpus/manifests/expansion-local.json \
   --model artifacts/expansion-neural/seed-43-best.pt --threshold 0
+uv run --locked --group dev --group neural python collection/expansion/benchmark_dev.py \
+  --manifest corpus/manifests/expansion-local.json \
+  --model artifacts/neural-no-cnn/seed-43-best.pt --threshold 0
 ```
 
 These measurements make seed 43 the current CNN development candidate; the feature-only
