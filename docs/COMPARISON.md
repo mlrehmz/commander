@@ -127,6 +127,11 @@ groups exactly and returned eight partial catalogs out of 12 pages. Among matche
 groups, seven arity values and six choice lists had no corresponding value in the
 reference. These diagnostics describe the development split used for selection.
 
+The calibration report also records a risk–coverage curve. Coverage divides accepted
+option spellings by all spellings assembled at threshold 0. Risk is one minus
+exact-spelling precision among accepted spellings. Each point keeps both denominators
+and the false-positive spelling count.
+
 ## Development operating points
 
 The development sweep selected a threshold of 0.0 for rules, CRF, and all three neural

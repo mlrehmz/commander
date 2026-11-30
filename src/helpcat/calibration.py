@@ -69,6 +69,9 @@ def evaluate_thresholds(pages, page_predictions, *, version):
                     "fp": len(actual - expected),
                     "fn": len(expected - actual),
                     "accepted_flag_records": len(catalog["flags"]),
+                    "accepted_option_spellings": sum(
+                        len(record["aliases"]) for record in catalog["flags"]
+                    ),
                     "evidence_audit_issues": len(audit_catalog(catalog)),
                 }
             )
@@ -79,6 +82,7 @@ def evaluate_thresholds(pages, page_predictions, *, version):
         by_project = {}
         totals = {key: 0 for key in ("tp", "fp", "fn")}
         accepted_records = 0
+        accepted_spellings = 0
         audit_issues = 0
         for entry, local_thresholds, states in page_states:
             index = bisect_right(local_thresholds, threshold) - 1
@@ -89,6 +93,7 @@ def evaluate_thresholds(pages, page_predictions, *, version):
                     totals[key] += value
                     project[key] += value
             accepted_records += counts["accepted_flag_records"]
+            accepted_spellings += counts["accepted_option_spellings"]
             audit_issues += counts["evidence_audit_issues"]
 
         project_precision, project_recall = [], []
@@ -112,6 +117,7 @@ def evaluate_thresholds(pages, page_predictions, *, version):
                 "project_macro_precision": sum(project_precision) / len(project_precision),
                 "project_macro_recall": sum(project_recall) / len(project_recall),
                 "accepted_flag_records": accepted_records,
+                "accepted_option_spellings": accepted_spellings,
                 "evidence_audit_issues": audit_issues,
                 "projects": len(by_project),
             }

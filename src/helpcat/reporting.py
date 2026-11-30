@@ -1,6 +1,7 @@
 """Metrics for catalog comparisons and project-clustered uncertainty."""
 
 import random
+from collections import defaultdict
 
 OPTION_COUNTS = ("tp", "fp", "fn")
 FIELDS = ("arity", "description", "default", "choices", "type", "required_presence")
@@ -138,3 +139,103 @@ def field_summary(rows):
         },
         "fields": fields,
     }
+
+
+def _evidence(flag, field="aliases"):
+    value = flag.get(field)
+    if value is None and field == "aliases":
+        value = flag.get("metavar")
+    spans = []
+    for record in value if isinstance(value, list) else [value]:
+        if not record:
+            continue
+        spans.extend(record.get("evidence", ()))
+    return spans
+
+
+def error_examples(reference, prediction, canonical_text, *, page_id, limit=100):
+    """Return bounded, source-linked examples of catalog mismatches."""
+    expected, actual = _groups(reference), _groups(prediction)
+    lines = canonical_text.split("\n")
+    examples = []
+
+    def add(kind, key, gold, predicted, evidence):
+        if len(examples) >= limit:
+            return
+        spans = [
+            {
+                "line": span["line"],
+                "start": span["start"],
+                "end": span["end"],
+                "text": lines[span["line"] - 1][span["start"] : span["end"]],
+            }
+            for span in evidence
+            if 1 <= span.get("line", 0) <= len(lines)
+        ]
+        examples.append(
+            {
+                "page": page_id,
+                "kind": kind,
+                "command_scope": list(key[0]),
+                "alias_group": list(key[1]),
+                "expected": gold,
+                "predicted": predicted,
+                "evidence": spans,
+            }
+        )
+
+    scopes_expected = defaultdict(list)
+    scopes_actual = defaultdict(list)
+    for key, flag in expected.items():
+        scopes_expected[key[0]].append((key, flag))
+    for key, flag in actual.items():
+        scopes_actual[key[0]].append((key, flag))
+    for scope in sorted(scopes_expected.keys() | scopes_actual.keys()):
+        gold_rows = scopes_expected[scope]
+        predicted_rows = scopes_actual[scope]
+        gold_by_alias = {
+            alias["value"]: (key, flag) for key, flag in gold_rows for alias in flag["aliases"]
+        }
+        predicted_by_alias = {
+            alias["value"]: (key, flag) for key, flag in predicted_rows for alias in flag["aliases"]
+        }
+        for spelling in sorted(predicted_by_alias.keys() - gold_by_alias.keys()):
+            key, flag = predicted_by_alias[spelling]
+            add("false_flag", key, None, spelling, _evidence(flag))
+        for spelling in sorted(gold_by_alias.keys() - predicted_by_alias.keys()):
+            key, flag = gold_by_alias[spelling]
+            add("missed_declaration", key, spelling, None, _evidence(flag))
+        common = gold_by_alias.keys() & predicted_by_alias.keys()
+        grouping_errors = set()
+        for spelling in sorted(common):
+            gold_key, gold_flag = gold_by_alias[spelling]
+            predicted_key, predicted_flag = predicted_by_alias[spelling]
+            if gold_key != predicted_key:
+                pair = (gold_key, predicted_key)
+                if pair not in grouping_errors:
+                    add(
+                        "alias_grouping",
+                        gold_key,
+                        list(gold_key[1]),
+                        list(predicted_key[1]),
+                        _evidence(predicted_flag),
+                    )
+                    grouping_errors.add(pair)
+                continue
+            for field in FIELDS:
+                gold_value, predicted_value = (
+                    _value(gold_flag, field),
+                    _value(predicted_flag, field),
+                )
+                if gold_value != predicted_value:
+                    kind = (
+                        "description_attachment" if field == "description" else "semantic_inference"
+                    )
+                    add(
+                        kind,
+                        gold_key,
+                        {field: gold_value},
+                        {field: predicted_value},
+                        _evidence(predicted_flag, field),
+                    )
+    return examples

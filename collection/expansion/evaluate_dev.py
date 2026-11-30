@@ -10,7 +10,13 @@ from pathlib import Path
 from helpcat.audit import audit_catalog
 from helpcat.corpus import load_manifest
 from helpcat.parser import ParserEngine, assemble
-from helpcat.reporting import field_metrics, field_summary, option_summary, project_intervals
+from helpcat.reporting import (
+    error_examples,
+    field_metrics,
+    field_summary,
+    option_summary,
+    project_intervals,
+)
 
 
 def sha256(path):
@@ -94,6 +100,7 @@ def main(argv=None):
     tagger = load_tagger(args.engine, args.model)
     engine = ParserEngine(tagger=tagger, threshold=0.0, version=f"{args.engine}-uncalibrated-1")
     rows = []
+    errors = []
     all_gold, all_predicted = [], []
     for entry, source, annotation in pages:
         lines = source["canonical_text"].split("\n")
@@ -115,6 +122,24 @@ def main(argv=None):
                 "evidence_audit_issues": len(audit_catalog(prediction)),
             }
         )
+        errors.extend(
+            error_examples(
+                reference,
+                prediction,
+                source["canonical_text"],
+                page_id=entry["id"],
+                limit=100 - len(errors),
+            )
+        )
+        if reference["command_path"] != prediction["command_path"] and len(errors) < 100:
+            errors.append(
+                {
+                    "page": entry["id"],
+                    "kind": "command_scope",
+                    "expected": reference["command_path"],
+                    "predicted": prediction["command_path"],
+                }
+            )
 
     metrics = classification_metrics(all_gold, all_predicted)
     families = defaultdict(list)
@@ -143,6 +168,8 @@ def main(argv=None):
             name: {"pages": len(members), **option_summary(members)}
             for name, members in sorted(families.items())
         },
+        "error_examples": errors[:100],
+        "error_example_limit": 100,
         "per_page": rows,
     }
     try:

@@ -39,6 +39,7 @@ def main(argv=None):
     predictions = [tagger.predict(source["canonical_text"].split("\n")) for _, source, _ in pages]
     results = evaluate_thresholds(pages, predictions, version=tagger.name + "-threshold-sweep")
     selected = select_operating_point(results)
+    candidate_spellings = max(row["accepted_option_spellings"] for row in results)
     result = {
         "experiment_version": 1,
         "evaluation_split": "dev",
@@ -53,6 +54,23 @@ def main(argv=None):
         "minimum_accepted_flag_records": 500,
         "selected_operating_point": selected,
         "eligible_operating_point_found": selected is not None,
+        "risk_coverage_definition": (
+            "Coverage is accepted option spellings divided by the spellings assembled at threshold 0. "
+            "Risk is 1 minus exact-spelling precision among accepted spellings."
+        ),
+        "risk_coverage": [
+            {
+                "threshold": row["threshold"],
+                "accepted_option_spellings": row["accepted_option_spellings"],
+                "candidate_option_spellings": candidate_spellings,
+                "coverage": row["accepted_option_spellings"] / candidate_spellings
+                if candidate_spellings
+                else None,
+                "risk": 1 - row["precision"] if row["precision"] is not None else None,
+                "false_positive_spellings": row["fp"],
+            }
+            for row in results
+        ],
         "thresholds": results,
     }
     try:
