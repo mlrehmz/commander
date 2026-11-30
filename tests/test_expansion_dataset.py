@@ -47,10 +47,13 @@ def test_familiar_formatter_requires_matching_version_and_traced_command():
         "commands_traced": ["example"],
         "formatter_family": "click",
     }
-    assert manifest_builder.familiar_formatter(plan, survey) == "click"
-    assert manifest_builder.familiar_formatter({**plan, "tool_version": "2.0"}, survey) == "unknown"
+    assert manifest_builder.verified_formatter_family(plan, survey) == "click"
     assert (
-        manifest_builder.familiar_formatter({**plan, "command_path": ["other"]}, survey)
+        manifest_builder.verified_formatter_family({**plan, "tool_version": "2.0"}, survey)
+        == "unknown"
+    )
+    assert (
+        manifest_builder.verified_formatter_family({**plan, "command_path": ["other"]}, survey)
         == "unknown"
     )
 

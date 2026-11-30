@@ -40,7 +40,7 @@ def successful_retries():
     return retries
 
 
-def familiar_formatter(plan, survey):
+def verified_formatter_family(plan, survey):
     if plan.get("family", "unknown") != "unknown":
         return plan["family"]
     if (
@@ -91,7 +91,7 @@ def main(argv=None):
             raise ValueError(f"source audit is not complete: {identifier}")
         if identifier in pilot_entries:
             entry = dict(pilot_entries[identifier])
-            entry["family"] = familiar_formatter(
+            entry["family"] = verified_formatter_family(
                 {
                     "family": entry["family"],
                     "tool_version": entry["tool_version"],
@@ -164,7 +164,7 @@ def main(argv=None):
         family = (
             split.removesuffix("_test")
             if split in ("cobra_test", "clap_test")
-            else familiar_formatter(plan, python_surveys.get(project, {}))
+            else verified_formatter_family(plan, python_surveys.get(project, {}))
         )
         survey = survey_by_split.get(split, {}).get(project, {})
         license_path = plan.get("license_evidence")
