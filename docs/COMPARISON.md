@@ -132,6 +132,21 @@ option spellings by all spellings assembled at threshold 0. Risk is one minus
 exact-spelling precision among accepted spellings. Each point keeps both denominators
 and the false-positive spelling count.
 
+The evaluator retains up to 100 source-linked error examples with a deterministic
+round-robin sample across error types. This development sample shows the kinds of errors
+each engine makes; the full counters and field metrics above use every page.
+
+| Sampled error kind | CRF | Neural, seed 43 |
+| --- | ---: | ---: |
+| Missed declarations | 49 | 38 |
+| Alias grouping | 34 | 39 |
+| Semantic inference | 14 | 15 |
+| Description attachment | 3 | 8 |
+
+Seed 43 recovered more spellings and complete alias groups, with more misgrouped aliases
+and description errors. Both engines returned four complete and eight partial catalogs.
+These are development-only counts.
+
 ## Development operating points
 
 The development sweep selected a threshold of 0.0 for rules, CRF, and all three neural

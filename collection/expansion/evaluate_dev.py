@@ -16,6 +16,7 @@ from helpcat.reporting import (
     field_summary,
     option_summary,
     project_intervals,
+    sample_errors,
 )
 
 
@@ -128,7 +129,6 @@ def main(argv=None):
                 prediction,
                 source["canonical_text"],
                 page_id=entry["id"],
-                limit=100 - len(errors),
             )
         )
         if reference["command_path"] != prediction["command_path"] and len(errors) < 100:
@@ -168,8 +168,9 @@ def main(argv=None):
             name: {"pages": len(members), **option_summary(members)}
             for name, members in sorted(families.items())
         },
-        "error_examples": errors[:100],
+        "error_examples": sample_errors(errors, limit=100),
         "error_example_limit": 100,
+        "error_sampling": "deterministic round-robin across error kinds",
         "per_page": rows,
     }
     try:

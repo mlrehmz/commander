@@ -153,7 +153,7 @@ def _evidence(flag, field="aliases"):
     return spans
 
 
-def error_examples(reference, prediction, canonical_text, *, page_id, limit=100):
+def error_examples(reference, prediction, canonical_text, *, page_id, limit=1000):
     """Return bounded, source-linked examples of catalog mismatches."""
     expected, actual = _groups(reference), _groups(prediction)
     lines = canonical_text.split("\n")
@@ -207,6 +207,7 @@ def error_examples(reference, prediction, canonical_text, *, page_id, limit=100)
             add("missed_declaration", key, spelling, None, _evidence(flag))
         common = gold_by_alias.keys() & predicted_by_alias.keys()
         grouping_errors = set()
+        compared_fields = set()
         for spelling in sorted(common):
             gold_key, gold_flag = gold_by_alias[spelling]
             predicted_key, predicted_flag = predicted_by_alias[spelling]
@@ -222,6 +223,9 @@ def error_examples(reference, prediction, canonical_text, *, page_id, limit=100)
                     )
                     grouping_errors.add(pair)
                 continue
+            if gold_key in compared_fields:
+                continue
+            compared_fields.add(gold_key)
             for field in FIELDS:
                 gold_value, predicted_value = (
                     _value(gold_flag, field),
@@ -239,3 +243,17 @@ def error_examples(reference, prediction, canonical_text, *, page_id, limit=100)
                         _evidence(predicted_flag, field),
                     )
     return examples
+
+
+def sample_errors(examples, *, limit=100):
+    """Take a deterministic round-robin sample across error types."""
+    groups = defaultdict(list)
+    for example in examples:
+        groups[example["kind"]].append(example)
+    kinds = sorted(groups)
+    sampled = []
+    while len(sampled) < limit and any(groups[kind] for kind in kinds):
+        for kind in kinds:
+            if groups[kind] and len(sampled) < limit:
+                sampled.append(groups[kind].pop(0))
+    return sampled

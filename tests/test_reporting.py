@@ -1,4 +1,10 @@
-from helpcat.reporting import error_examples, field_metrics, option_summary, project_intervals
+from helpcat.reporting import (
+    error_examples,
+    field_metrics,
+    option_summary,
+    project_intervals,
+    sample_errors,
+)
 
 
 def test_project_average_groups_multiple_pages_before_scoring():
@@ -77,3 +83,23 @@ def test_error_examples_link_false_flags_and_missed_declarations_to_source():
     assert [row["kind"] for row in examples] == ["false_flag", "missed_declaration"]
     assert [row["evidence"][0]["text"] for row in examples] == ["--bad", "--good"]
     assert all(row["page"] == "demo-root" for row in examples)
+
+
+def test_error_sample_round_robins_across_error_kinds():
+    examples = [
+        {"kind": kind, "index": index}
+        for kind, count in (
+            ("missed_declaration", 5),
+            ("alias_grouping", 2),
+            ("semantic_inference", 1),
+        )
+        for index in range(count)
+    ]
+    sampled = sample_errors(examples, limit=5)
+    assert [row["kind"] for row in sampled] == [
+        "alias_grouping",
+        "missed_declaration",
+        "semantic_inference",
+        "alias_grouping",
+        "missed_declaration",
+    ]
