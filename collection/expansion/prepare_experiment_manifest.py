@@ -40,6 +40,44 @@ def successful_retries():
     return retries
 
 
+def familiar_test_plans(assignments):
+    base = read(EXPANSION / "familiar_test-plan.json")["captures"]
+    additions_path = EXPANSION / "familiar_test_additions-plan.json"
+    if not additions_path.is_file():
+        return base
+
+    additions = read(additions_path)
+    replacements = additions.get("replaces", [])
+    if not isinstance(replacements, list) or any(
+        not isinstance(project, str) or not project for project in replacements
+    ):
+        raise ValueError("familiar-test replacements must be a list of project names")
+    if len(replacements) != len(set(replacements)):
+        raise ValueError("duplicate familiar-test replacement project")
+    replacement_projects = set(replacements)
+
+    base_projects = {item["project"] for item in base}
+    if not replacement_projects <= base_projects:
+        raise ValueError("familiar-test replacements must name projects in the base plan")
+    if any(project in assignments for project in replacement_projects):
+        raise ValueError(
+            "replaced familiar-test projects must be removed from the split proposal"
+        )
+
+    captures = additions.get("captures", [])
+    if not isinstance(captures, list) or any(
+        not isinstance(item, dict) for item in captures
+    ):
+        raise ValueError("familiar-test captures must be a list of capture plans")
+    if replacement_projects & {item["project"] for item in captures}:
+        raise ValueError("a familiar-test replacement cannot retain the removed project")
+    plans = [item for item in base if item["project"] not in replacement_projects] + captures
+    identifiers = [item["id"] for item in plans]
+    if len(identifiers) != len(set(identifiers)):
+        raise ValueError("duplicate familiar-test capture id")
+    return plans
+
+
 def verified_formatter_family(plan, survey):
     if plan.get("family", "unknown") != "unknown":
         return plan["family"]
@@ -138,8 +176,7 @@ def main(argv=None):
         results = read(EXPANSION / f"{family}-capture-results.json")
         statuses.update({row["id"]: row for row in results})
 
-    familiar_plan = read(EXPANSION / "familiar_test-plan.json")
-    heldout_plans = list(familiar_plan["captures"])
+    heldout_plans = familiar_test_plans(assignments)
     for split in ("cobra_test", "clap_test"):
         family = split.removesuffix("_test")
         heldout_plans.extend(read(EXPANSION / f"{family}-capture-plan.json")["captures"])
