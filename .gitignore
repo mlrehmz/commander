@@ -17,5 +17,7 @@ artifacts/
 /corpus/annotations/adjudicated/*.json
 /corpus/annotations/adjudication/*.json
 /corpus/annotations/audit/*.json
+/corpus/annotations/adjudicated/synthetic-indent-v1-seed-*/
+/corpus/annotations/audit/synthetic-indent-v1-seed-*/
 
 /PROGRESS.md

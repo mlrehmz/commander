@@ -83,7 +83,33 @@ Across the three seeds, feature-only mean project-macro recall was 0.782, compar
 0.775 for CNN; its mean pooled option recall was 0.865, compared with 0.883. The
 project-macro result was higher for feature-only on seed 29 and lower on seeds 17 and
 43. This small development comparison shows no consistent advantage for either
-architecture. A real/synthetic comparison requires a source-audited synthetic training set.
+architecture.
+
+### Real-only versus mixed training
+
+The mixed-data ablation adds one deterministic indentation descendant for each real
+training project. The generator copies labels from each source-audited parent, adds one
+to three leading spaces to nonblank lines, and shifts every evidence span by the same
+amount. Each descendant keeps its parent's project and leakage group and remains in
+`train`; the real-only manifest is unchanged. The output captures, annotations, and
+manifest are ignored local artifacts.
+
+Build the mixed manifest and run the same three-seed protocol:
+
+```sh
+uv run --locked --group dev python collection/expansion/synthesize_training_layouts.py \
+  --manifest corpus/manifests/expansion-local.json \
+  --output corpus/manifests/expansion-mixed-local-indent-seed-17.json \
+  --seed 17 --max-spaces 3
+uv run --locked --group dev --group research --group neural \
+  python -m helpcat.experiment train-neural \
+  --manifest corpus/manifests/expansion-mixed-local-indent-seed-17.json \
+  --output-dir artifacts/expansion-neural-mixed-indent-v1
+```
+
+This controlled geometry augmentation measures whether the training-only descendants
+help on the unchanged development pages. Mixed-run comparisons require an independently
+audited training set.
 
 ### Rules backstop
 
