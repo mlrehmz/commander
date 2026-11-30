@@ -27,7 +27,9 @@ def test_threshold_sweep_measures_assembled_catalogs_end_to_end():
     full = next(row for row in rows if row["threshold"] == 0.4)
     partial = next(row for row in rows if row["threshold"] > 0.4 and row["threshold"] <= 0.8)
     assert (full["tp"], full["fn"], full["accepted_flag_records"]) == (2, 0, 2)
+    assert full["accepted_option_spellings"] == 2
     assert (partial["tp"], partial["fn"], partial["accepted_flag_records"]) == (1, 1, 1)
+    assert partial["accepted_option_spellings"] == 1
     assert full["evidence_audit_issues"] == partial["evidence_audit_issues"] == 0
 
 

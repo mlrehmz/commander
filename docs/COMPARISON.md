@@ -139,6 +139,12 @@ checkpoints. Each point reached 1.000 pooled option precision, emitted at least 
 records, and had zero evidence audit findings. Recall averaged over projects is the
 registered selection metric.
 
+The CRF sweep tested 1,805 cutoff points and the seed 43 sweep tested 1,843. Both
+retained every assembled spelling at the selected threshold with no false positive
+spellings in this development sample. The curve therefore showed no observed risk and
+coverage tradeoff. The zero false-positive count also makes precision intervals
+uninformative for release assurance.
+
 | Engine | Accepted flag records | Project-macro option recall |
 | --- | ---: | ---: |
 | Rules | 548 | 0.708 |
