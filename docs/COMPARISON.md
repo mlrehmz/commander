@@ -164,7 +164,10 @@ each engine makes; the full counters and field metrics above use every page.
 
 Seed 43 recovered more spellings and complete alias groups, with more misgrouped aliases
 and description errors. Both engines returned four complete and eight partial catalogs.
-These are development-only counts.
+These are development-only counts. Semantic-inference counts measure disagreements with
+the current reference, not necessarily model mistakes. Error review flagged possible
+missing value and choice notation in the pytest development reference, so interpret this
+category cautiously because the reference may omit value and choice notation.
 
 ## Development operating points
 
