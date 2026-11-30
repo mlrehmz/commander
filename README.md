@@ -45,8 +45,9 @@ not provide a full independent evaluation dataset.
 ## Explore the repository
 
 - [Documentation index](docs/README.md) for the architecture, experiment protocol, and
-data. - [Catalog specification](docs/SPEC.md) for the output contract and evaluation
-criteria. - [Contributor setup](docs/DEPENDENCIES.md) for development and optional model
-dependencies.
+data. - [Model card](docs/MODEL_CARD.md) for intended use, current results, and
+limitations. - [Catalog specification](docs/SPEC.md) for the output contract and
+evaluation criteria. - [Contributor setup](docs/DEPENDENCIES.md) for development and
+optional model dependencies.
 
 Run `make check` for lint, tests, and manifest validation after installing the development dependencies.
