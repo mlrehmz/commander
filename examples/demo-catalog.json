@@ -1,0 +1,151 @@
+{
+  "schema_version": "1.0",
+  "command_path": [
+    "helpecho"
+  ],
+  "source": {
+    "raw_sha256": "1f2d4bf4f65be8cff33ac78cee4b61f7b1a8428d47611b55cf74f81ae0e1aa52",
+    "canonical_sha256": "1f2d4bf4f65be8cff33ac78cee4b61f7b1a8428d47611b55cf74f81ae0e1aa52",
+    "canonical_text": "Usage: helpecho [OPTIONS] INPUT\n\nOptions:\n  -o, --output FILE  Write output to FILE.\n  -v, --verbose      Show progress details.\n",
+    "normalization_version": "1.0",
+    "capture_metadata": {}
+  },
+  "flags": [
+    {
+      "aliases": [
+        {
+          "value": "-o",
+          "literal": "-o",
+          "evidence": [
+            {
+              "line": 4,
+              "start": 2,
+              "end": 4
+            }
+          ],
+          "rule": "identity",
+          "provenance": "direct"
+        },
+        {
+          "value": "--output",
+          "literal": "--output",
+          "evidence": [
+            {
+              "line": 4,
+              "start": 6,
+              "end": 14
+            }
+          ],
+          "rule": "identity",
+          "provenance": "direct"
+        }
+      ],
+      "metavar": {
+        "value": "FILE",
+        "literal": "FILE",
+        "evidence": [
+          {
+            "line": 4,
+            "start": 15,
+            "end": 19
+          }
+        ],
+        "rule": "identity",
+        "provenance": "direct"
+      },
+      "arity": {
+        "value": "required",
+        "literal": "-o, --output FILE  ",
+        "evidence": [
+          {
+            "line": 4,
+            "start": 2,
+            "end": 21
+          }
+        ],
+        "rule": "declaration-value-notation",
+        "provenance": "deterministic_inference"
+      },
+      "takes_value": true,
+      "required_presence": null,
+      "type": null,
+      "default": null,
+      "choices": null,
+      "description": {
+        "value": "Write output to FILE.",
+        "literal": "Write output to FILE.",
+        "evidence": [
+          {
+            "line": 4,
+            "start": 21,
+            "end": 42
+          }
+        ],
+        "rule": "identity",
+        "provenance": "direct"
+      },
+      "selection_score": 1.0
+    },
+    {
+      "aliases": [
+        {
+          "value": "-v",
+          "literal": "-v",
+          "evidence": [
+            {
+              "line": 5,
+              "start": 2,
+              "end": 4
+            }
+          ],
+          "rule": "identity",
+          "provenance": "direct"
+        },
+        {
+          "value": "--verbose",
+          "literal": "--verbose",
+          "evidence": [
+            {
+              "line": 5,
+              "start": 6,
+              "end": 15
+            }
+          ],
+          "rule": "identity",
+          "provenance": "direct"
+        }
+      ],
+      "metavar": null,
+      "arity": null,
+      "takes_value": null,
+      "required_presence": null,
+      "type": null,
+      "default": null,
+      "choices": null,
+      "description": {
+        "value": "Show progress details.",
+        "literal": "Show progress details.",
+        "evidence": [
+          {
+            "line": 5,
+            "start": 21,
+            "end": 43
+          }
+        ],
+        "rule": "identity",
+        "provenance": "direct"
+      },
+      "selection_score": 1.0
+    }
+  ],
+  "subcommands": [],
+  "positionals": [],
+  "status": "ok",
+  "diagnostics": [],
+  "engine": {
+    "name": "rules",
+    "version": "rules-2",
+    "threshold": 0.0,
+    "calibrated": false
+  }
+}

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 520" role="img" aria-labelledby="title desc">
+  <title id="title">HelpCat extraction architecture</title>
+  <desc id="desc">Supplied CLI help is normalized, classified by one selected tagger, assembled with source evidence, and checked before a JSON catalog is returned. The rules tagger is the default; CRF and neural taggers are experimental.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#527083"/>
+    </marker>
+    <style>
+      text { font-family: Inter, ui-sans-serif, system-ui, sans-serif; fill: #172f40; }
+      .heading { font-size: 16px; font-weight: 700; letter-spacing: .04em; }
+      .body { font-size: 14px; }
+      .small { font-size: 12px; fill: #506778; }
+      .box { fill: #fff; stroke: #b8c8d1; stroke-width: 2; rx: 14; }
+      .blue { fill: #eaf2f7; stroke: #547b96; }
+      .teal { fill: #e8f5f2; stroke: #36877c; }
+      .amber { fill: #fbf1df; stroke: #bd8730; }
+      .experimental { stroke-dasharray: 7 5; }
+      .arrow { fill: none; stroke: #527083; stroke-width: 3; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1320" height="520" rx="24" fill="#f5f8fa"/>
+  <text x="44" y="54" font-size="24" font-weight="750">HelpCat · evidence-grounded CLI documentation extraction</text>
+  <text x="44" y="82" class="small">The documented command is input text. HelpCat does not execute it.</text>
+
+  <rect class="box blue" x="42" y="174" width="190" height="112"/>
+  <text class="heading" x="64" y="210">Supplied help</text>
+  <text class="body" x="64" y="238">File or stdin</text>
+  <text class="small" x="64" y="261">Raw bytes + source lines</text>
+
+  <path class="arrow" d="M234 230H285"/>
+  <rect class="box blue" x="292" y="174" width="200" height="112"/>
+  <text class="heading" x="314" y="210">Normalize</text>
+  <text class="body" x="314" y="238">Canonical text</text>
+  <text class="small" x="314" y="261">Hash + line boundaries</text>
+
+  <path class="arrow" d="M494 230H545"/>
+  <rect class="box teal" x="552" y="145" width="210" height="90"/>
+  <text class="heading" x="575" y="179">Rules tagger</text>
+  <text class="small" x="575" y="204">Default deterministic path</text>
+  <rect class="box teal experimental" x="552" y="247" width="210" height="90"/>
+  <text class="heading" x="575" y="281">CRF / neural</text>
+  <text class="small" x="575" y="306">Experimental taggers</text>
+  <path class="arrow" d="M764 190C795 190 795 224 824 224"/>
+  <path class="arrow" d="M764 292C795 292 795 258 824 258"/>
+
+  <rect class="box amber" x="832" y="174" width="210" height="112"/>
+  <text class="heading" x="854" y="210">Shared assembler</text>
+  <text class="body" x="854" y="238">Records + exact spans</text>
+  <text class="small" x="854" y="261">Conservative unknowns</text>
+
+  <path class="arrow" d="M1044 230H1092"/>
+  <rect class="box blue" x="1099" y="174" width="180" height="112"/>
+  <text class="heading" x="1121" y="210">Validate</text>
+  <text class="body" x="1121" y="238">Schema + evidence</text>
+  <text class="small" x="1121" y="261">JSON catalog</text>
+
+  <line x1="42" y1="378" x2="1278" y2="378" stroke="#d2dde3" stroke-width="2"/>
+  <text x="44" y="414" class="heading">Separate research pipeline</text>
+  <text x="44" y="443" class="body">Isolated collection</text>
+  <path class="arrow" d="M190 438H258"/>
+  <text x="274" y="443" class="body">Annotation + adjudication</text>
+  <path class="arrow" d="M496 438H564"/>
+  <text x="580" y="443" class="body">Project-level splits</text>
+  <path class="arrow" d="M750 438H818"/>
+  <text x="834" y="443" class="body">Training and development gates</text>
+  <text x="44" y="480" class="small">Independent evaluation follows the registered protocol.</text>
+</svg>
