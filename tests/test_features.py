@@ -36,3 +36,20 @@ def test_corrupt_cache_payload_is_rebuilt(tmp_path):
     corrupt["bytes"][0][0] = 256
     path.write_text(json.dumps(corrupt))
     assert cache.get("Options:\n  -v  Details") == expected
+
+
+def test_cache_rebuilds_payload_with_a_valid_hash_but_invalid_values(tmp_path):
+    import json
+
+    from helpcat.features import payload_digest
+
+    cache = FeatureCache(tmp_path)
+    text = "Options:\n  -v  Details"
+    expected = cache.get(text)
+    path = next(tmp_path.glob("*.json"))
+    corrupt = json.loads(path.read_text())
+    corrupt["bytes"][0][0] = 1000
+    corrupt["payload_sha256"] = payload_digest(corrupt)
+    path.write_text(json.dumps(corrupt))
+
+    assert cache.get(text) == expected

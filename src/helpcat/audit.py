@@ -2,7 +2,7 @@
 
 import re
 
-from .core import validate_catalog
+from .core import _catalog_contract_issues, _catalog_validator
 
 DEFAULT_PAREN = re.compile(r"\(default:[ \t]*([^()\n]+)\)", re.IGNORECASE)
 DEFAULT_BRACKET = re.compile(r"\[default:[ \t]*([^\[\]\n]+)\]", re.IGNORECASE)
@@ -53,69 +53,18 @@ def _default_marker(field, lines):
 
 
 def audit_catalog(catalog):
-    validate_catalog(catalog)
+    _catalog_validator().validate(catalog)
+    issues = _catalog_contract_issues(catalog)
+    if any(
+        finding["code"] in ("source_text", "evidence_bounds", "evidence_literal")
+        for finding in issues
+    ):
+        return issues
     lines = catalog["source"]["canonical_text"].split("\n")
-    issues = []
 
     def issue(path, code, message):
         issues.append({"path": path, "code": code, "message": message})
 
-    def visit(value, path):
-        if isinstance(value, dict):
-            if "literal" in value:
-                rule = value["rule"]
-                literal = value["literal"]
-                normalized = value["value"]
-                expected = None
-                if rule == "identity":
-                    expected = literal
-                elif rule == "join-description-whitespace":
-                    expected = " ".join(literal.split())
-                    if expected == literal:
-                        issue(
-                            path,
-                            "unnecessary_transformation",
-                            "Use identity for a description that needs no whitespace normalization.",
-                        )
-                elif rule == "expand-negatable":
-                    match = re.fullmatch(r"--\[no-\]([\w-]+)", literal)
-                    if not match or normalized not in ("--" + match[1], "--no-" + match[1]):
-                        issue(
-                            path, "transformation", "Expanded alias does not match source notation."
-                        )
-                elif rule == "expand-repeated-short-alias":
-                    match = re.fullmatch(r"-([A-Za-z])(?:\|\1{2,})+", literal)
-                    expected = (
-                        {"-" + match[1] * len(part.lstrip("-")) for part in literal.split("|")}
-                        if match
-                        else set()
-                    )
-                    if normalized not in expected:
-                        issue(
-                            path,
-                            "transformation",
-                            "Expanded short alias does not match repeated-prefix notation.",
-                        )
-                    expected = None
-                elif rule == "declaration-value-notation":
-                    if normalized not in ("none", "required", "optional", "unknown"):
-                        issue(path, "transformation", "Invalid arity interpretation.")
-                if expected is not None and normalized != expected:
-                    issue(
-                        path,
-                        "transformation",
-                        "Normalized value does not match the documented rule.",
-                    )
-                provenance = "direct" if rule == "identity" else "deterministic_inference"
-                if value["provenance"] != provenance:
-                    issue(path, "provenance", "Provenance does not match transformation rule.")
-            for key, child in value.items():
-                visit(child, path + "/" + key)
-        elif isinstance(value, list):
-            for index, child in enumerate(value):
-                visit(child, path + "/" + str(index))
-
-    visit(catalog, "")
     for i, flag in enumerate(catalog["flags"]):
         flag_path = f"/flags/{i}"
         for j, alias in enumerate(flag["aliases"]):
@@ -144,14 +93,6 @@ def audit_catalog(catalog):
                     "alias_token_boundary",
                     "Span selects part of another token, not an advertised alias.",
                 )
-
-        arity = flag["arity"]
-        if arity and arity["value"] == "none":
-            issue(
-                f"{flag_path}/arity",
-                "unsupported_arity_none",
-                "Rules v2 does not infer zero-value arity from an absent metavar; use unknown.",
-            )
 
         description = flag["description"]
         defaults = _explicit_defaults(description["literal"]) if description else []

@@ -62,6 +62,58 @@ def test_span_tampering_is_rejected():
         validate_catalog(bad)
 
 
+def test_normalized_alias_tampering_is_rejected():
+    cat = parse("Options:\n  --verbose  Show progress.")
+    bad = copy.deepcopy(cat)
+    bad["flags"][0]["aliases"][0]["value"] = "--delete"
+
+    with pytest.raises(ValueError, match="transformation"):
+        validate_catalog(bad)
+
+
+def test_canonical_hash_tampering_is_rejected():
+    cat = parse("Options:\n  --verbose  Show progress.")
+    bad = copy.deepcopy(cat)
+    bad["source"]["canonical_sha256"] = "0" * 64
+
+    with pytest.raises(ValueError, match="canonical hash"):
+        validate_catalog(bad)
+
+
+def test_provenance_must_match_transformation():
+    cat = parse("Options:\n  --[no-]color  Use color.")
+    bad = copy.deepcopy(cat)
+    bad["flags"][0]["aliases"][0]["provenance"] = "direct"
+
+    with pytest.raises(ValueError, match="provenance"):
+        validate_catalog(bad)
+
+
+def test_repeated_short_alias_expansion_is_validated():
+    cat = parse("Options:\n  -v|vvv  Verbosity level.")
+    bad = copy.deepcopy(cat)
+    bad["flags"][0]["aliases"][1]["value"] = "-vv"
+
+    with pytest.raises(ValueError, match="transformation"):
+        validate_catalog(bad)
+
+
+def test_unknown_zero_value_arity_is_rejected():
+    cat = parse("Options:\n  -v  Show details.")
+    bad = copy.deepcopy(cat)
+    bad["flags"][0]["arity"] = {
+        "value": "none",
+        "literal": "-v",
+        "evidence": [{"line": 2, "start": 2, "end": 4}],
+        "rule": "declaration-value-notation",
+        "provenance": "deterministic_inference",
+    }
+    bad["flags"][0]["takes_value"] = False
+
+    with pytest.raises(ValueError, match="arity"):
+        validate_catalog(bad)
+
+
 def test_real_tagger_handoff_and_abstention():
     class Reference:
         name = "reference"
@@ -85,6 +137,15 @@ def test_canonicalization_idempotent(text):
     except ValueError:
         return
     assert canonicalize(once)["canonical_text"] == once
+
+
+def test_rejected_text_hash_uses_the_complete_api_input():
+    text = "x" * (1024 * 1024 + 1)
+
+    cat = parse(text)
+
+    assert cat["status"] == "failed"
+    assert cat["source"]["raw_sha256"] == hashlib.sha256(text.encode()).hexdigest()
 
 
 @given(st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=30))

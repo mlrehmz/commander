@@ -60,14 +60,10 @@ def familiar_test_plans(assignments):
     if not replacement_projects <= base_projects:
         raise ValueError("familiar-test replacements must name projects in the base plan")
     if any(project in assignments for project in replacement_projects):
-        raise ValueError(
-            "replaced familiar-test projects must be removed from the split proposal"
-        )
+        raise ValueError("replaced familiar-test projects must be removed from the split proposal")
 
     captures = additions.get("captures", [])
-    if not isinstance(captures, list) or any(
-        not isinstance(item, dict) for item in captures
-    ):
+    if not isinstance(captures, list) or any(not isinstance(item, dict) for item in captures):
         raise ValueError("familiar-test captures must be a list of capture plans")
     if replacement_projects & {item["project"] for item in captures}:
         raise ValueError("a familiar-test replacement cannot retain the removed project")

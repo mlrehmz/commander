@@ -134,3 +134,26 @@ def test_empty_capture_is_not_a_success(tmp_path):
     output = tmp_path / "intake"
     assert collect(plan, runtime=str(runtime), output=output)[0]["status"] == "empty_output"
     assert not (output / "empty.txt").exists()
+
+
+def test_cleanup_failure_does_not_mask_capture_failure(tmp_path, monkeypatch):
+    import subprocess
+    from helpcat.collect import collect
+
+    def fail_capture(*args, **kwargs):
+        raise RuntimeError("capture failed")
+
+    def fail_cleanup(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], timeout=10)
+
+    monkeypatch.setattr("helpcat.collect.bounded_run", fail_capture)
+    monkeypatch.setattr("helpcat.collect.subprocess.run", fail_cleanup)
+    plan = {
+        "image": "sha256:" + "a" * 64,
+        "captures": [{"id": "demo", "invocation": ["demo", "--help"]}],
+    }
+
+    with pytest.raises(RuntimeError, match="capture failed") as raised:
+        collect(plan, runtime="podman", output=tmp_path / "intake")
+
+    assert any("container cleanup failed" in note for note in raised.value.__notes__)

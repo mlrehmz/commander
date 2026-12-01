@@ -10,7 +10,33 @@ import sys
 from pathlib import Path
 
 from . import parse_help, validate_catalog
+from .core import MAX_INPUT_BYTES
 from .engines import load_engine
+
+MAX_CATALOG_JSON_BYTES = 64 * 1024 * 1024
+
+
+def _read_bounded(stream, limit, label):
+    raw = bytearray()
+    while len(raw) <= limit:
+        chunk = stream.read(min(65536, limit + 1 - len(raw)))
+        if not chunk:
+            break
+        raw.extend(chunk)
+    if len(raw) > limit:
+        message = f"{label} exceeds {limit // (1024 * 1024)} MiB limit"
+        if label == "input":
+            message += "; raw_sha256 unavailable for rejected input"
+        raise ValueError(message)
+    return bytes(raw)
+
+
+def _read_file_bounded(path, limit, label):
+    path = Path(path)
+    if path.stat().st_size > limit:
+        raise ValueError(f"{label} exceeds {limit // (1024 * 1024)} MiB limit")
+    with path.open("rb") as stream:
+        return _read_bounded(stream, limit, label)
 
 
 def query(catalog, spelling):
@@ -38,15 +64,18 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.operation == "parse":
-            with (
-                Path(args.input).open("rb") if args.input != "-" else nullcontext(sys.stdin.buffer)
-            ) as stream:
-                digest = hashlib.sha256()
-                raw = bytearray()
-                for chunk in iter(lambda: stream.read(65536), b""):
-                    digest.update(chunk)
-                    raw.extend(chunk[: max(0, 1048577 - len(raw))])
-                raw = bytes(raw)
+            if args.input == "-":
+                stream_context = nullcontext(sys.stdin.buffer)
+            else:
+                input_path = Path(args.input)
+                if input_path.stat().st_size > MAX_INPUT_BYTES:
+                    raise ValueError(
+                        "input exceeds 1 MiB; raw_sha256 unavailable for rejected input"
+                    )
+                stream_context = input_path.open("rb")
+            with stream_context as stream:
+                raw = _read_bounded(stream, MAX_INPUT_BYTES, "input")
+            digest = hashlib.sha256(raw).hexdigest()
             engine = load_engine(
                 args.engine, model=args.model, policy=args.policy, cache=args.cache_dir
             )
@@ -58,12 +87,13 @@ def main(argv=None):
                 result["diagnostics"] = ["invalid UTF-8 input"]
             else:
                 result = parse_help(text, command_path=tuple(args.command), engine=engine)
-            result["source"]["raw_sha256"] = digest.hexdigest()
+            result["source"]["raw_sha256"] = digest
             code = 1 if result["status"] == "failed" else 0
             for diagnostic in result["diagnostics"]:
                 print(f"helpcat: {diagnostic}", file=sys.stderr)
         else:
-            result = query(json.loads(Path(args.catalog).read_text(encoding="utf-8")), args.flag)
+            raw = _read_file_bounded(args.catalog, MAX_CATALOG_JSON_BYTES, "catalog JSON")
+            result = query(json.loads(raw.decode("utf-8")), args.flag)
             code = 0
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return code

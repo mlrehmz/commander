@@ -162,3 +162,4 @@ def test_assembler_gate_rejects_evidence_audit_issues(monkeypatch):
 
     assert report["evidence_audit_issues"] == 1
     assert not report["passed"]
+    assert report["per_page"][0]["evidence_audit_findings"][0]["code"] == "transformation"

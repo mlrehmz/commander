@@ -51,12 +51,49 @@ def payload_digest(features):
     ).hexdigest()
 
 
-def extract_features(text, config=None):
-    config = dict(FEATURE_CONFIG if config is None else config)
+def _validate_config(config):
+    if not isinstance(config, dict) or set(config) != set(FEATURE_CONFIG):
+        raise ValueError("invalid feature configuration")
     if config["version"] != "features-1" or config["normalization_version"] != "1.0":
         raise ValueError("unsupported feature version")
-    if not 1 <= config["byte_width"] <= 4096 or config["tab_width"] <= 0:
+    if (
+        type(config["byte_width"]) is not int
+        or not 1 <= config["byte_width"] <= 4096
+        or type(config["tab_width"]) is not int
+        or config["tab_width"] <= 0
+    ):
         raise ValueError("invalid feature dimensions")
+    return config
+
+
+def _valid_feature_rows(features, expected_lines, config):
+    byte_rows = features["bytes"]
+    numeric_rows = features["numeric"]
+    if not isinstance(byte_rows, list) or not isinstance(numeric_rows, list):
+        return False
+    if len(byte_rows) != expected_lines or len(numeric_rows) != expected_lines:
+        return False
+    for row in byte_rows:
+        if not isinstance(row, list) or len(row) != config["byte_width"]:
+            return False
+        if any(type(value) is not int or not 0 <= value <= 256 for value in row):
+            return False
+    for row in numeric_rows:
+        if not isinstance(row, list) or len(row) != NUMERIC_WIDTH:
+            return False
+        if any(type(value) is not float or not math.isfinite(value) for value in row):
+            return False
+    return True
+
+
+def extract_features(text, config=None):
+    if config is None:
+        config = dict(FEATURE_CONFIG)
+    elif isinstance(config, dict):
+        config = dict(config)
+    else:
+        raise ValueError("feature configuration must be an object")
+    _validate_config(config)
     encoded = []
     numeric = []
     for line in text.split("\n"):
@@ -98,7 +135,13 @@ class FeatureCache:
         self.folder = Path(folder)
 
     def get(self, text, config=None):
-        config = dict(FEATURE_CONFIG if config is None else config)
+        if config is None:
+            config = dict(FEATURE_CONFIG)
+        elif isinstance(config, dict):
+            config = dict(config)
+        else:
+            raise ValueError("feature configuration must be an object")
+        _validate_config(config)
         digest = hashlib.sha256(text.encode()).hexdigest()
         key = hashlib.sha256(
             json.dumps({"source": digest, "config": config}, sort_keys=True).encode()
@@ -113,10 +156,7 @@ class FeatureCache:
                     and cached["source_sha256"] == digest
                     and cached["config"] == config
                     and cached["payload_sha256"] == payload_digest(cached)
-                    and len(cached["bytes"]) == expected_lines
-                    and len(cached["numeric"]) == expected_lines
-                    and all(len(r) == config["byte_width"] for r in cached["bytes"])
-                    and all(len(r) == NUMERIC_WIDTH for r in cached["numeric"])
+                    and _valid_feature_rows(cached, expected_lines, config)
                 ):
                     return cached
             except (ValueError, KeyError, TypeError):

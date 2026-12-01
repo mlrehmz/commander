@@ -141,14 +141,8 @@ def collect(plan, *, runtime="podman", output="corpus/intake"):
             raise ValueError("invalid explicit capture stream or exit-code policy")
         name = "helpcat-" + uuid.uuid4().hex
         command = build_command(runtime, plan["image"], item["invocation"], name=name)
-        try:
-            result = bounded_run(
-                command,
-                timeout=plan.get("timeout_seconds", 20),
-                max_bytes=plan.get("output_limit_bytes", 1048576),
-            )
-        finally:
-            # Remove a container even if its client exits before cleanup.
+
+        def remove_container():
             subprocess.run(
                 [runtime, "rm", "--force", name],
                 stdin=subprocess.DEVNULL,
@@ -156,6 +150,22 @@ def collect(plan, *, runtime="podman", output="corpus/intake"):
                 stderr=subprocess.DEVNULL,
                 timeout=10,
             )
+
+        try:
+            result = bounded_run(
+                command,
+                timeout=plan.get("timeout_seconds", 20),
+                max_bytes=plan.get("output_limit_bytes", 1048576),
+            )
+        except BaseException as capture_error:
+            try:
+                remove_container()
+            except BaseException as cleanup_error:
+                capture_error.add_note(f"container cleanup failed: {cleanup_error}")
+            raise
+        else:
+            # Remove a container even if its client exits before cleanup.
+            remove_container()
         selected = result[stream_name]
         result["stdout_sha256"] = hashlib.sha256(result["stdout"]).hexdigest()
         result["stderr_sha256"] = hashlib.sha256(result["stderr"]).hexdigest()

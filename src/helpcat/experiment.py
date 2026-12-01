@@ -60,7 +60,14 @@ def assembler_gate(pages):
         evidence_audit_issues += len(issues)
         for key in totals:
             totals[key] += counts[key]
-        per_page.append({"id": entry["id"], **counts, "evidence_audit_issues": len(issues)})
+        per_page.append(
+            {
+                "id": entry["id"],
+                **counts,
+                "evidence_audit_issues": len(issues),
+                "evidence_audit_findings": issues,
+            }
+        )
     metrics = rates(totals)
     passed = (
         bool(pages)

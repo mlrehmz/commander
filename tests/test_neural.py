@@ -107,6 +107,52 @@ def test_explicit_neural_engine_loads_checkpoint_policy_and_feature_cache(tmp_pa
     assert not engine.calibrated
 
 
+def test_neural_tagger_construction_does_not_change_global_threads():
+    from helpcat.neural import LineModel, NeuralTagger
+
+    before = torch.get_num_threads()
+    NeuralTagger(LineModel(use_cnn=False))
+
+    assert torch.get_num_threads() == before
+
+
+def test_neural_engine_reports_malformed_checkpoint(tmp_path):
+    import json
+    from helpcat.engines import load_engine
+
+    path = tmp_path / "malformed.pt"
+    path.write_bytes(b"not a checkpoint")
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps({"engine": "neural", "threshold": 0.0}))
+
+    with pytest.raises(ValueError, match="checkpoint"):
+        load_engine("neural", model=path, policy=policy)
+
+
+def test_neural_engine_rejects_checkpoint_with_missing_fields(tmp_path):
+    import json
+    from helpcat.engines import load_engine
+
+    path = tmp_path / "incomplete.pt"
+    torch.save({"version": 1}, path)
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps({"engine": "neural", "threshold": 0.0}))
+
+    with pytest.raises(ValueError, match="checkpoint is missing required fields"):
+        load_engine("neural", model=path, policy=policy)
+
+
+def test_engine_rejects_malformed_policy_structure(tmp_path):
+    import json
+    from helpcat.engines import load_engine
+
+    policy = tmp_path / "policy.json"
+    policy.write_text(json.dumps(["neural", 0.5]))
+
+    with pytest.raises(ValueError, match="policy"):
+        load_engine("rules", policy=policy)
+
+
 def test_feature_cache_is_rejected_for_non_neural_engines():
     from helpcat.engines import load_engine
 

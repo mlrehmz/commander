@@ -68,10 +68,11 @@ def tensor_batch(pages):
 class NeuralTagger:
     name = "neural"
 
-    def __init__(self, model, *, cache=None, threads=2):
-        if threads < 1:
-            raise ValueError("CPU thread count must be positive")
-        torch.set_num_threads(threads)
+    def __init__(self, model, *, cache=None, threads=None):
+        if threads is not None:
+            if type(threads) is not int or threads < 1:
+                raise ValueError("CPU thread count must be a positive integer")
+            torch.set_num_threads(threads)
         self.model = model.cpu().eval()
         self.cache = FeatureCache(cache) if cache else None
 

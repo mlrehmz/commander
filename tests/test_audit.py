@@ -1,6 +1,8 @@
 from copy import deepcopy
 
-from helpcat import ParserEngine, parse_help
+import pytest
+
+from helpcat import ParserEngine, parse_help, validate_catalog
 from helpcat.audit import audit_catalog
 from helpcat.core import field
 
@@ -24,6 +26,8 @@ def test_reference_audit_checks_transformations():
     bad = deepcopy(cat)
     bad["flags"][0]["description"]["value"] = "More  output"
     assert any(i["code"] == "transformation" for i in audit_catalog(bad))
+    with pytest.raises(ValueError, match="transformation"):
+        validate_catalog(bad)
 
 
 def test_reference_audit_rejects_zero_arity_from_a_missing_metavar():
@@ -141,3 +145,23 @@ def test_reference_audit_rejects_unnecessary_description_normalization():
     )
 
     assert any(i["code"] == "unnecessary_transformation" for i in audit_catalog(bad))
+
+
+def test_public_validator_rejects_unnecessary_description_normalization():
+    from helpcat import validate_catalog
+
+    cat = parse_help(
+        "Options:\n  -v  More output",
+        command_path=("demo",),
+        engine=ParserEngine(),
+    )
+    description = cat["flags"][0]["description"]
+    span = description["evidence"][0]
+    cat["flags"][0]["description"] = field(
+        cat["source"]["canonical_text"].split("\n"),
+        [(span["line"], span["start"], span["end"])],
+        rule="join-description-whitespace",
+    )
+
+    with pytest.raises(ValueError, match="unnecessary transformation"):
+        validate_catalog(cat)
