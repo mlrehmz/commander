@@ -1,27 +1,12 @@
 # HelpCat documentation
 
-For a quick overview, start with the [project README](../README.md), then see the
-[architecture](ARCHITECTURE.md) and [development results](COMPARISON.md).
+## Project and catalog
 
-## Use the parser
+- [Project overview and quick start](../README.md) - [Catalog and parsing specification](SPEC.md)
+- [Architecture](ARCHITECTURE.md) - [Runtime and research dependencies](DEPENDENCIES.md)
 
-- [Project overview, installation, and examples](../README.md) - [Dependencies and install profiles](DEPENDENCIES.md)
-- [Catalog and parsing specification](SPEC.md)
+## Collection pipeline
 
-## Understand the design and research
-
-- [Architecture and component boundaries](ARCHITECTURE.md) - [Registered experiment protocol](PREREGISTRATION.md)
-[Development comparison](COMPARISON.md)
-
-## Work with data
-
-- [Data safety, contracts, and lineage](DATA_SAFETY.md) - [Collection design](COLLECTION_DESIGN.md) - [Collection pilot and reproduction](../collection/README.md) - [Collection manifest pipeline](../collection/expansion/README.md) - [Annotation guidelines](ANNOTATION_GUIDELINES.md)
-- [Dataset datasheet](DATASHEET.md)
-
-## Model and results artifacts
-
-- [Model card](MODEL_CARD.md)
-- [Semantic inference rules](SEMANTIC_RULES.md) -
-[Pilot-only diagnostic](PILOT_DIAGNOSTIC.json)
-
-The pilot diagnostic is a training regression artifact, not an evaluation report.
+- [Collection controls](../collection/README.md) - [Expansion plans and manifest workflow](../collection/expansion/README.md)
+- [Collection design](COLLECTION_DESIGN.md)
+- [Data safety and receipt contract](DATA_SAFETY.md) - [Annotation guidelines and provenance](ANNOTATION_GUIDELINES.md)
