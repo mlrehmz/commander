@@ -1,0 +1,5 @@
+Usage: helpecho [OPTIONS] INPUT
+
+Options:
+  -o, --output FILE  Write output to FILE.
+  -v, --verbose      Show progress details.

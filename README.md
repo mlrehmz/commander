@@ -1,94 +1,40 @@
 # HelpCat
 
-**Turning command-line help into evidence-backed structured data.**
+HelpCat is a Python package and reproducible pipeline for turning supplied command-line
+help into structured catalogs with source evidence. The collection workflow records how
+help was obtained, binds inputs to hashes and receipts, normalizes text, and validates
+source-linked annotations and manifests.
 
-Command-line help is a convenient interface for people, but its layouts vary across tools and versions. Downstream software often needs the same information in a consistent form—and a parser that guesses from prose or runs the documented program is hard to trust. HelpCat explores a safer, auditable path: extract a catalog from help text supplied by the caller, and retain the exact evidence behind each result.
+This pipeline-focused change adds code, synthetic examples, tests, plans, and collection
+metadata. It does not add expansion capture payloads or annotation records. The existing
+repository baseline is unchanged.
 
-![HelpCat pipeline: supplied CLI help becomes evidence-backed structured data; parser approaches share one assembler while evaluation remains in progress.](docs/assets/helpcat-pipeline.png)
-
-## Try it
+## Try the parser
 
 Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv sync --locked
-cat <<'DEMO' | uv run helpcat parse - --command demo
-Usage: demo [OPTIONS]
-
-Options: -v, --verbose Show progress. DEMO ```
-
-The CLI writes a validated JSON catalog to stdout and diagnostics to stderr. Every source-derived field carries an evidence span, extraction rule and provenance. Lines are one-based; columns are zero-based, half-open Unicode character offsets.
-
-Parse a saved help page or query a catalog:
-
-```sh
-uv run helpcat parse help.txt --command tar
-uv run helpcat query catalog.json --flag=-x
+uv sync --locked --no-dev
+uv run --locked --no-dev helpcat parse examples/demo-help.txt --command helpecho
 ```
 
-Use the library directly:
+The sample input is synthetic. The CLI does not execute the documented command; each
+extracted field keeps its literal text and source span.
 
-```python
-from helpcat import ParserEngine, parse_help
+## Extraction pipeline
 
-engine = ParserEngine() # Reuse for multiple pages. catalog = parse_help( "Options:\n
--v, --verbose Show progress.\n", command_path=("demo",), engine=engine, ) ```
+1. Define the source, version, command path, and bounded invocation in a reviewed
+collection plan. 2. Collect help in a pinned, offline, non-root environment with time
+and output limits. Preserve the original bytes and a receipt containing the source,
+command, environment, and SHA-256. 3. Build an inventory and provisional manifest with
+the scripts under [`collection/expansion`](collection/expansion/README.md). 4. Record
+annotations separately, link them to exact source spans, and audit those references
+before admitting a page to a split. 5. Run the repository checks with `make check`.
 
-## What we are building
+See [collection controls](collection/README.md), the [data-safety contract](docs/DATA_SAFETY.md), and the [receipt schema](corpus/contracts/capture-receipt.schema.json).
 
-The goal is to test whether learned line classification can improve option extraction over deterministic rules while preserving high precision, useful coverage and auditable evidence. Both rules and learned taggers feed one shared assembler, so differences in line labeling do not change how aliases, values, descriptions and source spans become catalog records.
+## License and collected material
 
-The project documents comparisons of a rules baseline, a CRF, and a compact CPU neural
-tagger. See the comparison report for methods and results.
-
-## What is implemented
-
-- Python library, stdin/file CLI, and catalog query interface. - Versioned JSON Schema
-with evidence and provenance validation. - Deterministic parser for common layouts,
-including wrapped entries and descriptions, grouped aliases, metavariables, and direct
-literal defaults/choices. - Optional CRF and CPU neural research paths using the same
-assembler; feature cache and resumable checkpoints are implemented. - Hash-bound corpus
-admission, source-audited pilot annotations, and constrained offline collection tooling.
-- Locked Python dependencies and a development check suite.
-
-## Reproduce the checks
-
-For the regular CLI, install only the runtime dependencies:
-
-```sh
-uv sync --locked
-```
-
-For the test and research environment, including the CPU-only PyTorch dependency:
-
-```sh
-uv sync --locked --all-groups
-make check
-```
-
-`make check` runs Ruff, the test suite, and corpus-manifest validation. Dependency groups and collection-only setup are documented in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). `uv.lock` pins resolved versions and artifact hashes.
-
-The training-pilot diagnostic can be reproduced separately:
-
-```sh
-make synthetic-diagnostic
-```
-
-The repository includes a small, source-audited, agent-annotated training pilot. It does
-not provide a full independent evaluation dataset.
-
-## Research scope and limitations
-
-Development measurements in this repository are descriptive; they do not establish independent evaluation or release accuracy. The documentation records the methods, data limitations, and results.
-
-## Dependency groups
-
-| Install profile | Contents | Use |
-| --- | --- | --- |
-| Runtime | `jsonschema` | CLI and library |
-| `dev` | `pytest`, `hypothesis`, `ruff` | Tests and style checks |
-| `research` | `python-crfsuite` | CRF experiments |
-| `neural` | CPU `torch` | Neural experiments |
-| Collection | Separately hash-locked in `collection/requirements.lock` | Container-based data collection only |
-
-See [dependency details](docs/DEPENDENCIES.md) for the lockfile, optional tools and license metadata.
+HelpCat's original code is licensed under MIT. Captured third-party help and other
+source-derived material keep their own terms; check redistribution rights for each
+source before publishing captures or annotations.

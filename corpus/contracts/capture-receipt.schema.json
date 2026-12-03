@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://helpcat.dev/schemas/capture-receipt-1.0.json",
+  "title": "HelpCat capture receipt",
+  "type": "object",
+  "required": ["id", "status", "sha256"],
+  "allOf": [
+    {
+      "if": {"properties": {"capture_kind": {"const": "explicit_terminal_rendering"}}, "required": ["capture_kind"]},
+      "then": {
+        "required": ["original_raw_sha256", "original_receipt", "rendering_rule", "normalization_version"],
+        "properties": {
+          "capture_kind": {"const": "explicit_terminal_rendering"},
+          "original_raw_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "original_receipt": {"type": "string", "minLength": 1},
+          "rendering_rule": {"type": "string", "minLength": 1}
+        }
+      },
+      "else": {
+        "required": ["project", "tool_version", "invocation", "command_path", "leakage_group", "source_url", "synthetic"]
+      }
+    },
+    {
+      "if": {"required": ["capture_kind"]},
+      "then": {"properties": {"capture_kind": {"enum": ["explicit_terminal_rendering", "explicit_diagnostic_usage_on_invalid_help_option", "root_help", "subcommand_help"]}}}
+    }
+  ],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+    "project": {"type": "string", "minLength": 1},
+    "tool_version": {"type": "string", "minLength": 1},
+    "invocation": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "command_path": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "leakage_group": {"type": "string", "minLength": 1},
+    "source_url": {"type": "string", "format": "uri"},
+    "synthetic": {"type": "boolean"},
+    "status": {"enum": ["ok", "timeout", "output_limit", "nonzero_exit", "empty_output", "invalid_text"]},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "stdout_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "stderr_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "capture_stream": {"enum": ["stdout", "stderr"]},
+    "accepted_exit_codes": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 255}},
+    "locale": {"type": "string"},
+    "terminal_width": {"type": "integer", "minimum": 1},
+    "normalization_version": {"type": "string"},
+    "license_evidence": {"type": "string", "minLength": 1},
+    "split": {"enum": [null, "train", "dev", "familiar_test", "cobra_test", "clap_test"]}
+  },
+  "additionalProperties": true
+}
