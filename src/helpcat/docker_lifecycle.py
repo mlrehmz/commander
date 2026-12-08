@@ -1,0 +1,139 @@
+"""Compile and run a confirmed Docker Hub image lifecycle."""
+
+from dataclasses import dataclass
+import re
+import subprocess
+
+from .invocations import compile_invocations, form_from_page
+
+
+IMAGE_NAME = r"(?:docker\.io/)?(?:library/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[\w][\w.-]*)?"
+PULL = re.compile(
+    rf"pull (?:the )?(?:official )?(?P<image>{IMAGE_NAME})(?: image)?(?: from docker hub)?", re.I
+)
+RUN = re.compile(
+    r"run it(?: once)?(?: in a temporary container)?"
+    r"(?: so i can (?:see|check for) (?:the )?(?:hello message|output|result))?",
+    re.I,
+)
+REMOVE_CONTAINER = re.compile(
+    r"(?:remove|delete) the (?:temporary )?container after it (?:exits|finishes)", re.I
+)
+REMOVE_IF_NEW = re.compile(
+    r"(?:remove|delete) (?:only )?(?:the|that) image (?:only )?if "
+    r"(?:this run pulled it for the first time|it was newly pulled|"
+    r"it was pulled by this run|it wasn't already present)",
+    re.I,
+)
+IMAGE_ID = re.compile(r"sha256:[a-f0-9]{64}")
+
+
+@dataclass(frozen=True)
+class ImageLifecycle:
+    image: str
+    cleanup: bool
+    inspect: list[str]
+    pull: list[str]
+    run: list[str]
+    remove: list[str] | None
+    notes: list[str]
+
+
+def lifecycle_plan(request, pages):
+    # Recognize explicit, complete requests. Other prose can use the catalog planner.
+    text = " ".join(request.strip().rstrip(".!?").split())
+    clauses = re.split(
+        r"[.!?] +|, +(?:then +)?(?=(?:run|remove|delete)\b)"
+        r"|\b(?:and|then) +(?=(?:run|remove|delete)\b)",
+        text,
+        flags=re.I,
+    )
+    clauses = [clause.strip() for clause in clauses]
+    if not 2 <= len(clauses) <= 4:
+        return None
+    pull = PULL.fullmatch(clauses[0])
+    if pull is None or RUN.fullmatch(clauses[1]) is None:
+        return None
+    temporary = "temporary container" in clauses[1].lower()
+    remainder = clauses[2:]
+    if remainder and REMOVE_CONTAINER.fullmatch(remainder[0]):
+        temporary = True
+        remainder = remainder[1:]
+    if not temporary or (
+        remainder and (len(remainder) != 1 or not REMOVE_IF_NEW.fullmatch(remainder[0]))
+    ):
+        return None
+
+    image = pull["image"].removeprefix("docker.io/").removeprefix("library/")
+    if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)?", image):
+        raise ValueError("expected an official Docker Hub image name")
+    if ":" not in image:
+        image += ":latest"
+    reference = "docker.io/library/" + image
+    cleanup = bool(remainder)
+    steps = [
+        {
+            "path": "docker image ls",
+            "options": {"--quiet": None, "--no-trunc": None},
+            "args": [image],
+        },
+        {"path": "docker pull", "options": {}, "args": [reference]},
+        {"path": "docker run", "options": {"--rm": None, "--pull": "never"}, "args": [reference]},
+    ]
+    if cleanup:
+        steps.append(
+            {"path": "docker image rm", "options": {"--no-prune": None}, "args": [reference]}
+        )
+    forms = {}
+    for step in steps:
+        path = step["path"]
+        form = form_from_page(pages[path]) if path in pages else None
+        if form is None:
+            raise ValueError(f"indexed help does not describe {path}; run cmd index docker")
+        forms[path] = form
+    argv, notes = compile_invocations({"steps": steps}, pages, forms)
+    return ImageLifecycle(reference, cleanup, *argv[:3], argv[3] if cleanup else None, notes)
+
+
+def image_id(argv):
+    result = subprocess.run(argv, text=True, capture_output=True, check=False, timeout=10)
+    if result.returncode:
+        raise ValueError(f"could not check the local image: {result.stderr.strip()}")
+    ids = set(result.stdout.split())
+    if ids and (len(ids) != 1 or not IMAGE_ID.fullmatch(next(iter(ids)))):
+        raise ValueError("Docker returned an ambiguous image ID")
+    return next(iter(ids), None)
+
+
+def execute_lifecycle(plan, status):
+    old = image_id(plan.inspect)
+    if old is None or not plan.cleanup:
+        status(f"Pulling {plan.image}")
+        result = subprocess.run(plan.pull, check=False)
+        if result.returncode:
+            return result.returncode
+        resolved = image_id(plan.inspect)
+        if resolved is None:
+            raise ValueError("the pulled image could not be identified locally")
+    else:
+        status(f"Using the existing local image {plan.image}")
+        resolved = old
+    status("Running a temporary container")
+    exit_code = 0
+    try:
+        exit_code = subprocess.run([*plan.run[:-1], resolved], check=False).returncode
+    finally:
+        if plan.remove:
+            try:
+                if old is not None:
+                    status("Keeping the image because it was already present")
+                elif image_id(plan.inspect) == resolved:
+                    status(f"Removing the image pulled by this run: {plan.image}")
+                    result = subprocess.run(plan.remove, check=False)
+                    exit_code = exit_code or result.returncode
+                else:
+                    status("Keeping the tag because its local image changed")
+            except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                status(f"Image cleanup skipped: {exc}")
+                exit_code = exit_code or 2
+    return exit_code

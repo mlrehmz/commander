@@ -8,6 +8,7 @@ from importlib.resources import files
 from jsonschema import Draft202012Validator
 
 VERSION = "1.0"
+MAX_INPUT_BYTES = 1024 * 1024
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 LABELS = (
     "usage",
@@ -30,7 +31,7 @@ def canonicalize(text):
         raw = text.encode("utf-8")
     except UnicodeError as exc:
         raise ValueError("invalid UTF-8 text") from exc
-    if len(raw) > 1048576:
+    if len(raw) > MAX_INPUT_BYTES:
         raise ValueError("input exceeds 1 MiB")
     canonical = ANSI.sub("", text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n"))
     if any((ord(c) < 32 and c not in "\n\t") or 127 <= ord(c) <= 159 for c in canonical):

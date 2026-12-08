@@ -1,57 +1,32 @@
-# Architecture and implementation scaffold
+# HelpCat architecture
 
-The public seams are the supplied `parse_help` API, validated catalogs, and CLI. A
-normal input is canonicalized, labeled, assembled, checked, and serialized. An invalid
-input yields a failed catalog with diagnostics and no records. An unreadable CLI input
-is an argument error. No code executes captured commands.
+HelpCat accepts a help page and its command path. Its CLI reads the page from a file or stdin. Python callers use `parse_help`. Both return the same versioned catalog.
 
-Canonical text owns all span coordinates. A source field stores a literal, normalized
-value, spans, transformation, and provenance. Unknown semantics are null; arity is a
-separate enum. ParserEngine owns tagger and selection policy. All taggers share the
-assembler. Model imports are lazy. Catalog validation checks schema and span fidelity at
-the output boundary.
+## From help text to catalog
 
-First behavior check: explicit aliases retain exact evidence. Follow with normalization
-failures, wrapped evidence, arity notation, and real CLI roundtrips. The spec already
-defines these seams and their acceptance criteria.
+| Stage | Responsibility |
+| --- | --- |
+| Normalize | Convert the input to canonical text and record provenance. Line and column offsets refer to this text. |
+| Classify | Label each line as usage, an option declaration, a description continuation, or another supported role. Rules, CRF, and neural taggers implement this stage. |
+| Assemble | Use the labels and current page to group aliases, attach descriptions, resolve explicit value notation, and preserve evidence spans. |
+| Validate | Check the catalog schema and the fidelity of its evidence spans. The CLI can then serialize the catalog or query a saved catalog by flag spelling. |
 
-Decision: ship only experimental rules until the preregistered calibration gate passes.
-Do not provide fake model weights or infer a calibration result from synthetic unit
-fixtures. Framework adapters require the separate survey gate.
+Every source-derived field records the literal text, normalized value, and transformation. Unknown semantics remain null. Ambiguous and unsupported input produces diagnostics, and the catalog status distinguishes complete, partial, and failed extraction.
 
-Remaining authority: captures and adjudicated annotation files, then frozen split
-manifests. Features and models are derived and must carry configuration hashes.
+## Engines
 
-## Neural implementation scaffold
+The default rules engine works with runtime dependencies alone. The CRF and CPU neural tagger are optional research engines. All three share assembly and validation, so the comparison measures differences in line labeling through the same extraction pipeline.
 
-The next independent code seam is a CPU line tagger plus versioned feature cache, window
-merge and resumable checkpoints. This is implementation/smoke testing only; substantial
-training remains behind corpus and assembler gates. Canonical lines remain full length;
-only the CNN sees first 48 UTF-8 bytes. Windows have 256 lines with 32 overlap; choose
-the prediction with maximal context, with earlier-window tie breaking. Packed sequences
-exclude padding from both GRU directions.
+The neural tagger uses a character CNN and a bidirectional GRU. The CNN sees the first 48 UTF-8 bytes per line, while assembly retains the entire canonical line. The tagger merges overlapping windows by choosing the prediction with more surrounding context. Its optional cache reuses features for identical canonical text and feature settings. Resumable checkpoints preserve model, optimizer, and random-number state.
 
-The model owns tensors and optimizer state. A training session owns elapsed CPU budget,
-RNG state and atomic checkpoints. Cache identity includes canonical hash and complete
-feature config. Checkpoints carry seed, model/optimizer/RNG states, configuration and
-code revision. A restart must reject mismatched configuration. Tests cover byte
-truncation vs intact evidence, window boundaries, cache changes, actual model inference
-into the assembler and checkpoint recovery.
+## Data and evaluation
 
-## Pilot annotation audit scaffold
+Capture receipts and adjudicated annotations bind reference records to particular source bytes. The manifest groups related projects and restricts routine development to train and development payloads. The registered experiment evaluates the assembled catalog and its evidence as well as line labels. [Experiment protocol](PREREGISTRATION.md) · [Development results](COMPARISON.md)
 
-Finish the ten-page source-only pilot before scaling collection. Preserve both passes
-and every disagreement; adjudication records per-field choices and source reasons.
-Literal default/choice values may be annotated directly without guessing Python types.
-Bracketed pipe alternatives leave arity unknown without formatter knowledge. Prefer
-actual separately advertised aliases over substrings of a long flag. Wrapped
-descriptions collapse all whitespace in normalized values while preserving exact source
-literals and spans.
+## Where Commander fits
 
-The new reference-audit seam takes a schema-valid catalog and returns issues without
-mutating it. It checks token boundaries, documented transformations and provenance.
-Invalid drafts remain reproducible historical evidence; adjudicated references must pass
-audit before admission. Test with an alias span that matches a substring but not a
-separate token, and with a wrong whitespace transformation. Only after source
-adjudication/audit may pilot assembler diagnostics run. They are training-pilot
-diagnostics, not the preregistered development gate.
+HelpCat supplies documented options and arguments to Commander. The [terminal demo](COMMANDER.md) indexes installed Git help with the default rules parser. A local
+model proposes a structured command plan. Commander validates it against the indexed
+options and supported command forms, then renders and explains the suggestion for
+review. The HelpCat CLI continues to support parsing supplied help and querying saved
+catalogs directly.
