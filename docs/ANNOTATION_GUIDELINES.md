@@ -1,77 +1,63 @@
-# Annotation protocol v1
+# Annotation protocol
 
 Use canonical text and Unicode character columns, not expanded tab columns. Annotate
-every line, including the empty final line after a trailing newline. Labels: usage,
+every line, including the empty final line after a trailing newline. Labels are usage,
 section_heading, option_declaration, option_continuation, description_continuation,
-subcommand_declaration, positional_declaration, prose, blank, other. Mixed
-declaration/description lines use declaration labels.
+subcommand_declaration, positional_declaration, prose, blank, and other. Mixed
+declaration and description lines use declaration labels.
 
-Record complete catalogs with exact evidence, explicit alias groups and supplied command
-scope. Unknown fields remain null. Never fill uncertainty from a model. The reference
-field must pass validate_catalog. Record canonical_sha256, labels, reference, annotator,
-producer (human or agent), adjudicated, blind_pass identity, and adjudication notes. A
-blind pass must not see initial labels or predictions.
+Record complete catalogs with exact evidence, explicit alias groups, and supplied
+command scope. Unknown fields remain null. Never fill uncertainty from a model. The
+reference must pass validate_catalog. Record the source hash, labels, reference,
+annotator identity, producer type, adjudication status, blind-pass identity, and
+source-based decisions. A blind pass must not see initial labels or model predictions.
 
-For a wrapped option declaration, label its first physical line `option_declaration`. A
+For a wrapped option declaration, label its first physical line option_declaration. A
 later line that prints another option name and its description is also
-`option_declaration`; use `option_continuation` when it continues declaration syntax
-without a new option name. Lines that continue only the description use
-`description_continuation`. A finite set of command names remains a
-`subcommand_declaration` even when a formatter prints it under “positional arguments”;
-do not duplicate that set as positionals.
+option_declaration; use option_continuation when it continues declaration syntax without
+a new option name. Lines that continue only the description use
+description_continuation. A finite set of command names is a subcommand_declaration,
+even when a formatter prints it under “positional arguments”; do not duplicate that set
+as positionals.
 
-Pilot ten difficult pages; double-annotate >=20% of projects; audit independently of
-predictions. No silver references in evaluation. No human-gold claims for agent
-annotations. Validate rendered synthetic spans before accepting them; synthetic examples
-and descendants belong only in training. Freeze test manifests after adjudication and
-retain hashes. Corpus validation does not replace this audit.
+For research evaluation, use source-reviewed projects, leakage groups, separate
+train/development/test tracks, blind duplicate annotation, independent source audit, and
+a frozen hash-bound manifest. Synthetic descendants belong only in training. Do not
+claim human gold for agent-produced annotations. Corpus validation does not replace
+annotation or source review.
 
 Create positional records from explicit argument or positional declaration sections and
-rows. Usage syntax alone is not enough: its placeholders can be grammar, subcommand, or
-operand notation, and this schema does not preserve optionality or repetition. Keep
-advertised commands in `subcommands`; do not add generic `COMMAND` or `ARGS`
+rows. Usage syntax alone is not enough: placeholders can represent grammar, subcommands,
+or operands, and this schema does not preserve optionality or repetition. Keep
+advertised commands in the subcommand field; do not add generic COMMAND or ARGS
 placeholders as positionals.
 
-Manifest v1 is an object with version=1, frozen=false/true, and entries. Entries require
-id, project, leakage_group, family, split, input, annotation, raw_sha256, command_path,
-tool_version, source_url, license_evidence, locale, terminal_width, and synthetic. Paths
-are relative to the manifest directory, inside corpus/. Document missing capture
-metadata explicitly as null. Project identity must be stable across forks and template
-descendants; put those in one leakage group.
+Manifest v1 is an object with version, frozen, and entries. Entries require stable
+project and leakage-group identity, split, input and annotation paths, content hashes,
+command path, source evidence, and capture metadata. Paths must remain within the corpus
+root. Missing metadata is explicitly null. Template descendants and copied projects
+belong to the same leakage group.
 
 ## Source-only packet workflow
 
-Prepare each pass separately, with a distinct annotator. The preparer never loads a
-tagger or fills labels or reference records. Start the blind pass from the capture, not
-from the primary packet. Set `blind: true` on that separate packet.
+Prepare each annotation pass separately and use a distinct annotator identity. The
+preparer must not load a tagger or fill labels or reference records. Start a blind pass
+from the source capture, not from a primary packet. A local workflow can use paths such
+as:
 
 ```sh
-uv run python -m helpcat.annotation prepare corpus/intake/hatch-root.txt \
-  --command hatch --annotator reviewer-id --producer human --output /tmp/hatch-review.json
-uv run python -m helpcat.annotation compare \
-  corpus/annotations/primary/hatch-root.json /tmp/hatch-review.json
+uv run python -m helpcat.annotation prepare "$CAPTURE" \\
+  --command "$COMMAND" --annotator reviewer-id --producer human --output "$PRIMARY_PACKET"
+uv run python -m helpcat.annotation compare "$PRIMARY_PACKET" "$BLIND_PACKET"
 ```
 
 The comparison checks source and scope, distinct identities, labels, complete record
-values, and exact evidence. It reports disagreements but does not adjudicate them.
-Record source-based decisions before marking references adjudicated. Identity fields
-cannot prove that a pass was blind; that remains an audit responsibility. Adjudicated
-references are training-pilot material, not human gold or final evaluation data.
+values, and exact evidence. It reports disagreements but does not adjudicate
+automatically. Record a source-based decision for each disagreement. Identity fields
+cannot prove that a pass was genuinely blind; that is an audit obligation. Preserve
+original drafts and bind approvals to their hashes.
 
-## Source audit and evidence fidelity
-
-Prepare annotation packets with the public annotation command. Keep primary and
-blind drafts separate, record each source-based adjudication, and bind decisions
-to the exact draft hashes. Preserve original drafts.
-
-The pilot exposed alias spans that match `-q` inside `--quiet` rather than the
-separately printed `-q`. Substring fidelity is necessary but insufficient: use
-`audit_catalog` for token boundaries, transformations and provenance. Delimited literal
-defaults/choices can be annotated directly as strings. `None` as printed is distinct
-from unknown. Bracketed pipe alternatives leave value arity unknown without formatter
-knowledge. Wrapped description normalization collapses all whitespace, not just
-newlines. Keep exact literals and discontinuous spans.
-
-Source-audit hashes and annotation-packet hashes prevent changed data from
-reusing an older approval. Evaluation data requires an independent source audit
-and frozen splits.
+For wrapped declarations, compact short-option aliases, defaults, choices, and
+positional syntax, distinguish literal source text from normalized values. Keep the
+exact source spans and document every deterministic transformation. Unknown semantics
+remain unknown unless the help notation supports a specific inference.

@@ -1,13 +1,16 @@
 # Experimental rules engine v2
 
-# Scope and limitations
+This card documents experimental research and does not describe a released trained
+model. No model weights or captured research corpus are distributed here.
 
-No trained model is released. The default remains the rules engine, whose selection
-scores are constant 1.0 rule scores, not calibrated probabilities or catalog confidence.
-Unknown value arity, required presence, defaults, choices, and types remain unknown
-unless a notation rule is implemented. Explicit value notation supplies arity. Complete
-inline default markers and explicit delimited choice lists supply direct source
-literals. See SEMANTIC_RULES.md.
+# Intended use and limits
+
+No trained model is part of this distribution. The default remains the rules engine,
+whose selection scores are constant 1.0 rule scores, not calibrated probabilities or
+catalog confidence. Unknown value arity, required presence, defaults, choices, and types
+remain unknown unless a notation rule is implemented. Explicit value notation supplies
+arity. Complete inline default markers and explicit delimited choice lists supply direct
+source literals. See SEMANTIC_RULES.md.
 
 Intended use: supplied English conventional help; file/stdin only. No command execution
 or hierarchy discovery. Not validated for production precision. Known limits: unindented
@@ -52,11 +55,12 @@ macro-F1. A subsequent operating-point sweep selected threshold 0.0 for all five
 candidates. Seed 43 led the development comparison and met the CPU resource limits on
 the benchmark machine. The parser still defaults to rules. The three-seed feature-only
 comparison had variable results and did not show a consistent advantage; see the
-[ablation results](COMPARISON.md#feature-only-ablation). These development results are
-not an independent evaluation. [Operating-point and resource results](COMPARISON.md#development-operating-points)
+[ablation results](COMPARISON.md#feature-only-ablation). The reported comparisons use
+development data and do not establish independent evaluation performance.
+[Operating-point and resource results](COMPARISON.md#development-operating-points)
 
-Expanded annotations, manifests, model weights, and detailed reports are not included in
-this source distribution. A fresh checkout cannot reproduce these numbers. Neural line
+The captured data, manifests, model weights, and detailed per-example reports are not
+distributed. A fresh checkout cannot reproduce these historical numbers. Neural line
 probabilities are not record confidence; `--engine neural` remains experimental and
 requires a checkpoint plus an explicit uncalibrated policy. Runtime rules never import
 neural dependencies.

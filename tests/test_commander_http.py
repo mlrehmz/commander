@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from helpcat.commander import request_plan
+from helpcat.model_client import request_plan
 
 
 def test_request_plan_sends_openai_compatible_json_schema_request(monkeypatch):
@@ -36,7 +36,7 @@ def test_request_plan_sends_openai_compatible_json_schema_request(monkeypatch):
         def close(self):
             calls["closed"] = True
 
-    monkeypatch.setattr("helpcat.commander.HTTPConnection", Connection)
+    monkeypatch.setattr("helpcat.model_client.HTTPConnection", Connection)
     schema = {"type": "object", "properties": {"steps": {"type": "array"}}}
     result = request_plan(
         "List current files", "Choose from catalog", schema, 8123, cache_prompt=True
@@ -70,6 +70,6 @@ def test_request_plan_reports_local_model_connection_failure(monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("helpcat.commander.HTTPConnection", Connection)
+    monkeypatch.setattr("helpcat.model_client.HTTPConnection", Connection)
     with pytest.raises(ValueError, match="Start the CPU Inference Lab server"):
         request_plan("request", "system", {}, 8080, cache_prompt=False)

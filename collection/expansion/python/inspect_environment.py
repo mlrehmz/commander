@@ -16,7 +16,7 @@ for item in requests:
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
         raise ValueError("invalid package name")
     prefix = Path("/opt/tools") / name if isolated else Path("/usr/local")
-    site = prefix / "lib/python3.12/site-packages"
+    site = prefix / f"lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages"
 
     def normalize(value):
         return re.sub("[-_.]+", "-", value).lower()

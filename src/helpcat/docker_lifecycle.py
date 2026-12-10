@@ -1,6 +1,7 @@
 """Compile and run a confirmed Docker Hub image lifecycle."""
 
 from dataclasses import dataclass
+import json
 import re
 import subprocess
 
@@ -9,7 +10,9 @@ from .invocations import compile_invocations, form_from_page
 
 IMAGE_NAME = r"(?:docker\.io/)?(?:library/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[\w][\w.-]*)?"
 PULL = re.compile(
-    rf"pull (?:the )?(?:official )?(?P<image>{IMAGE_NAME})(?: image)?(?: from docker hub)?", re.I
+    rf"(?:docker )?pull (?:the )?(?:official )?(?P<image>{IMAGE_NAME})"
+    r"(?: image)?(?: from docker hub)?",
+    re.I,
 )
 RUN = re.compile(
     r"run it(?: once)?(?: in a temporary container)?"
@@ -26,6 +29,13 @@ REMOVE_IF_NEW = re.compile(
     re.I,
 )
 IMAGE_ID = re.compile(r"sha256:[a-f0-9]{64}")
+IMAGE_NAMESPACE = re.compile(
+    r"(?:docker )?(?:delete|remove) (?:all )?(?:the )?images "
+    r"(?:in|under|with (?:the )?prefix) (?P<prefix>[a-z0-9][a-z0-9._-]*/(?:[a-z0-9][a-z0-9._-]*/)*)\s*[.!]?",
+    re.I,
+)
+LOCAL_REPOSITORY = re.compile(r"[a-z0-9][a-z0-9._-]*(?::[0-9]+)?(?:/[a-z0-9][a-z0-9._-]*)+")
+LOCAL_TAG = re.compile(r"[\w][\w.-]{0,127}", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -37,6 +47,60 @@ class ImageLifecycle:
     run: list[str]
     remove: list[str] | None
     notes: list[str]
+
+
+def pull_and_run_plan(request, pages):
+    """Bind a named image to both steps of a plain pull-and-run request."""
+    text = " ".join(request.strip().rstrip(".!?").split())
+    parts = re.split(r"\s+(?:and then|then|and)\s+(?=run it\b)", text, maxsplit=1, flags=re.I)
+    if len(parts) != 2 or not re.fullmatch(r"run it(?: once)?", parts[1], re.I):
+        return None
+    pull = PULL.fullmatch(parts[0].rstrip(","))
+    if pull is None:
+        return None
+    forms = {
+        path: form_from_page(pages[path]) for path in ("docker pull", "docker run") if path in pages
+    }
+    if len(forms) != 2 or not all(forms.values()):
+        raise ValueError("indexed help needs docker pull and docker run; run cmd index docker")
+    steps = [{"path": path, "options": {}, "args": [pull["image"]]} for path in forms]
+    return compile_invocations({"steps": steps}, pages, forms)
+
+
+def remove_namespace_plan(request, pages):
+    """Resolve a local namespace to exact tags before asking for confirmation."""
+    match = IMAGE_NAMESPACE.fullmatch(request.strip())
+    if match is None:
+        return None
+    prefix = match["prefix"].lower()
+    forms = {
+        path: form_from_page(pages[path])
+        for path in ("docker image ls", "docker image rm")
+        if path in pages
+    }
+    if len(forms) != 2 or not all(forms.values()):
+        raise ValueError(
+            "indexed help needs docker image ls and docker image rm; run cmd index docker"
+        )
+    listing = {"path": "docker image ls", "options": {"--format": "json"}, "args": []}
+    commands, _ = compile_invocations({"steps": [listing]}, pages, forms)
+    result = subprocess.run(commands[0], text=True, capture_output=True, check=False, timeout=10)
+    if result.returncode:
+        raise ValueError(f"could not list local Docker images: {result.stderr.strip()}")
+    refs = set()
+    for line in result.stdout.splitlines():
+        row = json.loads(line)
+        repository, tag = row["Repository"], row["Tag"]
+        if repository.startswith(prefix) and tag != "<none>":
+            if not LOCAL_REPOSITORY.fullmatch(repository) or not LOCAL_TAG.fullmatch(tag):
+                raise ValueError("Docker returned an invalid image reference")
+            refs.add(f"{repository}:{tag}")
+    if not refs:
+        return [], [f"No local image tags match {prefix}"]
+    if len(refs) > 100:
+        raise ValueError(f"{len(refs)} image tags match {prefix}; choose a narrower namespace")
+    removal = {"path": "docker image rm", "options": {}, "args": sorted(refs)}
+    return compile_invocations({"steps": [removal]}, pages, forms)
 
 
 def lifecycle_plan(request, pages):

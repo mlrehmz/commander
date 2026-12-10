@@ -3,6 +3,7 @@
 HelpCat accepts a help page and its command path. Its CLI reads the page from a file or stdin. Python callers use `parse_help`. Both return the same versioned catalog.
 
 ## From help text to catalog
+![HelpCat extraction architecture](assets/helpcat-pipeline.svg)
 
 | Stage | Responsibility |
 | --- | --- |
@@ -25,4 +26,21 @@ Capture receipts and adjudicated annotations bind reference records to particula
 
 ## Where Commander fits
 
-HelpCat supplies documented options and arguments to Commander. A proposed first integration would explain flags in a pasted command against a supplied catalog, link each explanation to its source, and mark unknown tokens. A later generation workflow could map a plain language request to a command draft and validate its options against that same catalog before presenting it. The current CLI entry points are help parsing and catalog queries.
+HelpCat supplies documented options and arguments to Commander. The [terminal demo](COMMANDER.md#git-demo) indexes installed Git help with the default rules parser. A
+few supported requests use the saved catalog directly. Other supported requests can use
+a local model to propose a structured plan.
+
+```mermaid
+flowchart LR
+    Help["Installed tool help"] --> Catalog["HelpCat parser and saved catalog"]
+    Request["User request"] --> Plan["Built-in rules or local model"]
+    Catalog --> Plan
+    Catalog --> Validate["Check supported command forms"]
+    Plan --> Validate
+    Validate --> Review["Show command and supporting help"]
+    Review --> Confirm{"User confirms execution?"}
+    Confirm -->|Yes| Run["Run command"]
+    Confirm -->|No| Stop["End review"]
+```
+
+The HelpCat CLI also accepts supplied help and queries saved catalogs directly.

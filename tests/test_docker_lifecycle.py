@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from helpcat.commander import main
-from helpcat.docker_lifecycle import execute_lifecycle, lifecycle_plan
+from helpcat.docker_lifecycle import execute_lifecycle, lifecycle_plan, remove_namespace_plan
 
 REQUEST = (
     "Pull the official docker.io/library/hello-world:latest image from Docker Hub. "
@@ -28,7 +28,8 @@ def pages():
         "docker image ls": page(
             "docker image ls",
             "[OPTIONS] [REPOSITORY[:TAG]]",
-            "      --quiet    Show IDs\n      --no-trunc    Do not truncate output\n",
+            "      --quiet    Show IDs\n      --no-trunc    Do not truncate output\n"
+            "      --format string    Format output\n",
         ),
         "docker pull": page("docker pull", "[OPTIONS] NAME[:TAG|@DIGEST]"),
         "docker run": page(
@@ -58,9 +59,26 @@ def test_preview_and_decline_never_touch_docker(pages, tmp_path, monkeypatch, ca
 
     monkeypatch.setattr("helpcat.docker_lifecycle.subprocess.run", fail)
     monkeypatch.setattr("helpcat.commander.sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("helpcat.commander.sys.stdout.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _: "n")
     assert main(["--catalog", str(snapshot), "run", REQUEST]) == 0
     assert "Cancelled" in capsys.readouterr().err
+
+
+def test_remove_namespace_preview_matches_only_exact_local_tag_prefix(pages, monkeypatch):
+    def listing(argv, **kwargs):
+        assert argv == ["docker", "image", "ls", "--format", "json"]
+        rows = [
+            {"Repository": "example/app", "Tag": "dev"},
+            {"Repository": "example/app", "Tag": "stable"},
+            {"Repository": "example-other/app", "Tag": "dev"},
+            {"Repository": "example/app", "Tag": "<none>"},
+        ]
+        return subprocess.CompletedProcess(argv, 0, "\n".join(map(json.dumps, rows)), "")
+
+    monkeypatch.setattr("helpcat.docker_lifecycle.subprocess.run", listing)
+    commands, _ = remove_namespace_plan("docker delete the images in example/", pages)
+    assert commands == [["docker", "image", "rm", "example/app:dev", "example/app:stable"]]
 
 
 @pytest.mark.parametrize(

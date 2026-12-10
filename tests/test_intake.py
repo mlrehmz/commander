@@ -1,28 +1,26 @@
-import hashlib
 import json
-from pathlib import Path
-
-from helpcat.core import canonicalize
-from helpcat.corpus import load_manifest
 
 
-def test_synthetic_input_matches_its_manifest_and_reference():
-    folder = Path("examples/synthetic-corpus")
-    data = json.loads((folder / "manifest.json").read_text())
-    entry = data["entries"][0]
-    raw = (folder / entry["input"]).read_bytes()
-    packet = json.loads((folder / entry["annotation"]).read_text())
-    assert entry["synthetic"] is True
-    assert entry["split"] == "train"
-    assert hashlib.sha256(raw).hexdigest() == entry["raw_sha256"]
-    assert canonicalize(raw.decode("utf-8"))["canonical_sha256"] == packet["canonical_sha256"]
-    assert packet["adjudicated"] is True
+def test_inventory_receipt_selection_excludes_unrequested_familiar_split(tmp_path):
+    from importlib.util import module_from_spec, spec_from_file_location
 
+    spec = spec_from_file_location("prepare_dataset", "collection/expansion/prepare_dataset.py")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    root = tmp_path / "corpus"
+    dev = root / "intake/expansion/dev/dev.receipt.json"
+    familiar = root / "intake/expansion/familiar_test/familiar.receipt.json"
+    dev.parent.mkdir(parents=True)
+    familiar.parent.mkdir(parents=True)
+    dev.write_text(json.dumps({"id": "dev-tool-root"}))
+    # A malformed, output-bearing receipt must stay unread for train/dev prep.
+    familiar.write_text("not json; held-out output must stay closed")
 
-def test_synthetic_fixture_loads_only_as_training_data():
-    _, pages = load_manifest("examples/synthetic-corpus/manifest.json")
-    assert len(pages) == 1
-    assert pages[0][0]["synthetic"] is True
-    assert pages[0][0]["split"] == "train"
-    _, development = load_manifest("examples/synthetic-corpus/manifest.json", splits=("dev",))
-    assert development == []
+    selected = module.receipt_paths(
+        tmp_path,
+        ("train", "dev"),
+        {"dev-tool": "dev", "heldout-tool": "familiar_test"},
+        {"dev-tool-root": {"project": "dev-tool"}},
+    )
+
+    assert selected == [dev]

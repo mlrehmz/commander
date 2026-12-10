@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!README.md
+!pyproject.toml
+!uv.lock
+!src/
+!src/helpcat/
+!src/helpcat/*.py
+!src/helpcat/schemas/
+!src/helpcat/schemas/catalog-1.0.json

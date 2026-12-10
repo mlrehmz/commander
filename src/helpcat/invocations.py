@@ -269,7 +269,7 @@ def form_from_page(page):
         (
             line.strip()
             for line in lines[:start] + lines[end:]
-            if line.strip() and not line.rstrip().endswith(":")
+            if line and not line[0].isspace() and not line.rstrip().endswith(":")
         ),
         "",
     )
@@ -526,13 +526,14 @@ def action_clauses(request):
     for clause in clauses:
         clause = clause.strip().rstrip(",")
         lower = clause.lower()
-        match = re.match(r"(?:please\s+)?(pull|run|remove|delete|inspect)\b", lower)
+        action_text = re.sub(r"^(?:(?:docker|git)\s+)+", "", lower)
+        match = re.match(r"(?:please\s+)?(pull|run|remove|delete|inspect)\b", action_text)
         if not match:
             actions.append((None, clause))
             continue
         action = match[1]
         if action in ("remove", "delete"):
-            entity = re.search(r"\b(container|image)\b", lower[match.end() :])
+            entity = re.search(r"\b(container|image)\b", action_text[match.end() :])
             if entity:
                 action = f"remove {entity[1]}"
         actions.append((action, clause))
@@ -574,11 +575,14 @@ def check_action_coverage(actions, steps):
             raise ValueError(f"model plan omitted the requested {action} action")
 
 
-def argument(value):
+def argument(value, *, allow_dash=False):
     if not isinstance(value, str) or not value or not value.isprintable():
         raise ValueError("expected a nonempty printable argument")
-    if value.startswith("-"):
-        raise ValueError("arguments starting with a dash need a documented delimiter")
+    if not allow_dash and value.startswith("-") and value != "-":
+        raise ValueError(
+            "the model returned a positional argument starting with '-'; "
+            "the indexed command form must document a '--' delimiter"
+        )
     return value
 
 
@@ -615,6 +619,49 @@ def short_switch_cluster(value, form):
     return ()
 
 
+def separate_switches(args, options, form):
+    """Move documented switches out of the operand list."""
+    operands, options = [], dict(options)
+    for value in args:
+        flags = ()
+        if isinstance(value, str) and value.startswith("-") and value != "-":
+            flags = (value,) if value in form.options else short_switch_cluster(value, form)
+        if not flags:
+            operands.append(value)
+            continue
+        for name in flags:
+            if name in options:
+                raise ValueError(f"duplicate option {name} for {' '.join(form.path)}")
+            options[name] = None
+    return operands, options
+
+
+def collapse_option_aliases(options, catalog, path):
+    """Keep one spelling when a plan repeats the same documented option."""
+    for record in catalog.get("flags", []):
+        aliases = [
+            alias["value"] for alias in record.get("aliases", []) if alias["value"] in options
+        ]
+        if len(aliases) < 2:
+            continue
+        value = options[aliases[0]]
+        if any(options[name] != value for name in aliases[1:]):
+            spellings = ", ".join(aliases)
+            raise ValueError(f"conflicting values for aliases {spellings} for {path}")
+        canonical = next((name for name in aliases if name.startswith("--")), aliases[0])
+        collapsed = {}
+        inserted = False
+        for name, option_value in options.items():
+            if name in aliases:
+                if not inserted:
+                    collapsed[canonical] = value
+                    inserted = True
+            else:
+                collapsed[name] = option_value
+        options = collapsed
+    return options
+
+
 def compile_invocations(plan, pages, candidates, *, trailing_files=None):
     if not isinstance(plan, dict) or set(plan) != {"steps"}:
         raise ValueError("expected a structured command plan")
@@ -631,22 +678,8 @@ def compile_invocations(plan, pages, candidates, *, trailing_files=None):
         form = candidates[path]
         if not isinstance(options, dict) or not isinstance(args, list):
             raise ValueError("invalid options or positional arguments")
-        args = list(args)
-        options = dict(options)
-        normalized_args = []
-        for value in args:
-            if isinstance(value, str) and value.startswith("-") and value != "-":
-                flags = [value] if value in form.options else []
-                if not flags and value.startswith("-") and not value.startswith("--"):
-                    flags = short_switch_cluster(value, form)
-                if flags:
-                    for name in flags:
-                        if name in options:
-                            raise ValueError(f"duplicate option {name} for {path}")
-                        options[name] = None
-                    continue
-            normalized_args.append(value)
-        args = normalized_args
+        args, options = separate_switches(args, options, form)
+        options = collapse_option_aliases(options, pages[path]["catalog"], path)
         if form.one_option and len(options.keys() & form.one_option) != 1:
             raise ValueError(f"{path} requires exactly one of {', '.join(sorted(form.one_option))}")
         if len(args) < form.minimum or (form.maximum is not None and len(args) > form.maximum):
@@ -664,7 +697,7 @@ def compile_invocations(plan, pages, candidates, *, trailing_files=None):
             if option is None:
                 raise ValueError(f"undocumented option {name!r} for {path}")
             if option.takes_value:
-                value = argument(value)
+                value = argument(value, allow_dash=True)
                 argv.extend((f"{name}={value}",) if option.attached else (name, value))
             elif value is not None:
                 raise ValueError(f"{name} takes no argument")

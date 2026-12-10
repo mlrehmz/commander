@@ -1,9 +1,11 @@
-# First comparison results
+# Historical development comparison
 
-The first local development comparison is complete; no release or held-out result is
-available. The ten-page collection and annotation pilot is complete, including
-independent primary/blind agent passes, source adjudication and source-only audit. The
-pilot is training data, not human gold.
+This report records development research performed with local captures, annotations,
+manifests, and checkpoints. Those inputs and model artifacts are not included in this
+publication because their redistribution terms were not established. The reported
+figures are historical development results, not independent release evaluations, and
+cannot be reproduced from this checkout alone. The included synthetic fixture is not the
+research dataset.
 
 [Training-pilot diagnostics](PILOT_DIAGNOSTIC.json) recover all 290 advertised flag
 spellings and all 205 alias groups with both reference labels and rules labels, with
@@ -17,8 +19,8 @@ resource limits. No engine qualifies for release.
 A separate 49-page expansion across 48 projects passed the reference-label assembler
 gate on 12 development pages: option precision 1.000, recall 0.907, and zero
 evidence-audit issues. This oracle-label gate isolates the assembler; it is not model
-performance. The expanded corpus, annotations, model weights, and detailed reports are
-not included in this source distribution.
+performance. The expanded manifest, annotations, raw sources, model weights, and
+detailed per-example reports are not included in this publication.
 
 The CRF and three neural seeds were trained on the training split and evaluated on the
 12 development pages. Neural checkpoint selection also used this split, so the numbers
@@ -26,21 +28,23 @@ below are not independent estimates. Neural training used 90 minutes per seed, t
 threads, and ten-minute checkpoints; its overfit gate passed at 99.54% line accuracy in
 75.1 seconds.
 
-To reproduce after the expanded corpus has been separately admitted locally:
+For a separately authorized corpus, these commands illustrate the research workflow. Set
+AUTHORIZED_MANIFEST to its manifest path and AUTHORIZED_MIXED_MANIFEST to a writable
+output path before running them:
 
 ```sh
 uv sync --locked --all-groups
 uv run --locked --group dev --group research --group neural \
   python -m helpcat.experiment train-crf \
-  --manifest corpus/manifests/expansion-local.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
   --output artifacts/expansion-crf.model
 uv run --locked --group dev --group research --group neural \
   python -m helpcat.experiment train-neural \
-  --manifest corpus/manifests/expansion-local.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
   --output-dir artifacts/expansion-neural
 uv run --locked --group dev --group research --group neural \
   python collection/expansion/evaluate_dev.py \
-  --manifest corpus/manifests/expansion-local.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
   --engine neural --model artifacts/expansion-neural/seed-17-best.pt \
   --output artifacts/expansion-neural/seed-17-dev.json
 ```
@@ -55,7 +59,7 @@ Run the same three-seed protocol without character CNN inputs:
 
 ```sh
 uv run --locked --group dev --group neural python -m helpcat.experiment train-neural \
-  --manifest corpus/manifests/expansion-local.json --no-cnn \
+  --manifest "$AUTHORIZED_MANIFEST" --no-cnn \
   --output-dir artifacts/neural-no-cnn
 ```
 
@@ -98,18 +102,17 @@ Build the mixed manifest and run the same three-seed protocol:
 
 ```sh
 uv run --locked --group dev python collection/expansion/synthesize_training_layouts.py \
-  --manifest corpus/manifests/expansion-local.json \
-  --output corpus/manifests/expansion-mixed-local-indent-seed-17.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
+  --output "$AUTHORIZED_MIXED_MANIFEST" \
   --seed 17 --max-spaces 3
 uv run --locked --group dev --group research --group neural \
   python -m helpcat.experiment train-neural \
-  --manifest corpus/manifests/expansion-mixed-local-indent-seed-17.json \
+  --manifest "$AUTHORIZED_MIXED_MANIFEST" \
   --output-dir artifacts/expansion-neural-mixed-indent-v1
 ```
 
 This controlled geometry augmentation measures whether the training-only descendants
-help on the unchanged development pages. Mixed-run comparisons require an independently
-audited training set.
+help on the unchanged development pages. No mixed-run metrics are reported here.
 
 ### Rules backstop
 
@@ -121,7 +124,7 @@ outer fold is never used for checkpoint selection:
 ```sh
 uv run --locked --group dev --group research --group neural \
   python collection/expansion/cv_rules_backstop.py \
-  --manifest corpus/manifests/expansion-local.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
   --output-dir artifacts/helpcat-rules-backstop-cv \
   --budget-seconds 600
 ```
@@ -133,7 +136,7 @@ operating-point sweep, use:
 ```sh
 uv run --locked --group dev --group research --group neural \
   python collection/expansion/calibrate_dev.py \
-  --manifest corpus/manifests/expansion-local.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
   --model artifacts/expansion-neural/seed-17-best.pt \
   --output artifacts/helpcat-rules-backstop-dev.json \
   --rules-option-backstop \
@@ -146,8 +149,8 @@ and selection criteria.
 
 The sweep evaluates cutoff boundaries where the assembled catalog can change. It
 measures flag precision, accepted records, and project-macro recall, and audits the
-evidence for each catalog state. The underlying manifests, captures, annotations, model
-files, and detailed scores are not distributed.
+evidence for each catalog state. Local manifests, captures, annotations, model files,
+and detailed per-example scores are not distributed with this repository.
 
 | Engine | Dev line macro-F1 | Dev option precision | Dev option recall | Evidence audit issues |
 | --- | ---: | ---: | ---: | ---: |
@@ -191,9 +194,8 @@ each engine makes; the full counters and field metrics above use every page.
 Seed 43 recovered more spellings and complete alias groups, with more misgrouped aliases
 and description errors. Both engines returned four complete and eight partial catalogs.
 These are development-only counts. Semantic-inference counts measure disagreements with
-the current reference, not necessarily model mistakes. Error review flagged possible
-missing value and choice notation in the pytest development reference, so interpret this
-category cautiously because the reference may omit value and choice notation.
+the current reference, not necessarily model mistakes. The development reference did not
+make one value and choice distinction explicit, so this category is provisional.
 
 ## Development operating points
 
@@ -232,13 +234,13 @@ guarantees.
 
 ```sh
 uv run --locked --group dev --group neural python collection/expansion/benchmark_dev.py \
-  --manifest corpus/manifests/expansion-local.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
   --model artifacts/expansion-neural/seed-43-best.pt --threshold 0
 uv run --locked --group dev --group neural python collection/expansion/benchmark_dev.py \
-  --manifest corpus/manifests/expansion-local.json \
+  --manifest "$AUTHORIZED_MANIFEST" \
   --model artifacts/neural-no-cnn/seed-43-best.pt --threshold 0
 ```
 
-These measurements make seed 43 the current CNN development candidate; the feature-only
-ablation did not displace it. The Any independent evaluation should follow the
-registered protocol.
+In this sample, seed 43 had the highest project-macro recall among the reported
+candidates. The measurements are specific to the development split and do not establish
+performance on unseen tools. No held-out evaluation is reported.

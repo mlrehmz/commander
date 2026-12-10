@@ -1,10 +1,12 @@
 import json
+import sys
 
 import pytest
 
-from helpcat.commander import main
+from helpcat.commander import main, review_invocations
 from helpcat import parse_help
 from helpcat.engines import load_engine
+from helpcat.planning_context import sed_replacement
 from helpcat.invocations import (
     check_action_coverage,
     compile_invocations,
@@ -64,6 +66,26 @@ def test_compile_using_documented_forms_and_reject_unknown_inputs():
         compile_invocations(plan, pages, forms)
 
 
+def test_option_values_may_begin_with_a_dash_but_positional_args_may_not():
+    entry = page(
+        "docker build",
+        "[OPTIONS] PATH",
+        "Options:\n      --label string  Add a label to the image\n",
+    )
+    form = form_from_page(entry)
+    plan = {
+        "steps": [{"path": "docker build", "options": {"--label": "-draft=yes"}, "args": ["."]}]
+    }
+
+    assert compile_invocations(plan, {"docker build": entry}, {"docker build": form})[0] == [
+        ["docker", "build", "--label", "-draft=yes", "."]
+    ]
+
+    plan["steps"][0]["args"] = ["-draft"]
+    with pytest.raises(ValueError, match="positional argument starting with '-'"):
+        compile_invocations(plan, {"docker build": entry}, {"docker build": form})
+
+
 def test_compile_splits_documented_short_option_clusters():
     entry = page(
         "ls",
@@ -77,6 +99,27 @@ def test_compile_splits_documented_short_option_clusters():
     plan = {"steps": [{"path": "ls", "options": {}, "args": ["-la"]}]}
     assert compile_invocations(plan, {"ls": entry}, {"ls": form})[0] == [["ls", "-l", "-a"]]
     assert form.options["-a"].description == "include hidden entries"
+
+
+def test_compile_collapses_aliases_for_the_same_option():
+    catalog = parse_help(
+        "Usage: ls [OPTION]... [FILE]...\n\nOptions:\n"
+        "  -a, --all  do not ignore entries starting with .\n",
+        command_path=["ls"],
+        engine=load_engine(),
+    )
+    entry = {"catalog": catalog}
+    form = form_from_page(entry)
+    for options, args in (
+        ({"--all": None, "-a": None}, []),
+        ({"--all": None}, ["-a"]),
+    ):
+        plan = {"steps": [{"path": "ls", "args": args, "options": options}]}
+        assert compile_invocations(plan, {"ls": entry}, {"ls": form})[0] == [["ls", "--all"]]
+
+    plan = {"steps": [{"path": "ls", "args": [], "options": {"--all": None, "-a": "x"}}]}
+    with pytest.raises(ValueError, match="conflicting values for aliases"):
+        compile_invocations(plan, {"ls": entry}, {"ls": form})
 
 
 def test_run_requires_confirmation_before_executing_indexed_command(tmp_path, monkeypatch, capsys):
@@ -98,6 +141,12 @@ def test_run_requires_confirmation_before_executing_indexed_command(tmp_path, mo
             "question": "",
         },
     )
+    monkeypatch.setattr("builtins.input", lambda _: "y")
+    assert main(["--catalog", str(catalog), "Use wc on file.txt"]) == 2
+    assert executed == []
+    assert "terminal" in capsys.readouterr().err
+
+    monkeypatch.setattr("helpcat.commander.sys.stdout.isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _: "n")
     assert main(["--catalog", str(catalog), "run", "Use wc on file.txt"]) == 0
     assert executed == []
@@ -105,8 +154,63 @@ def test_run_requires_confirmation_before_executing_indexed_command(tmp_path, mo
 
     monkeypatch.setattr("builtins.input", lambda _: "y")
     assert main(["--catalog", str(catalog), "Use wc on file.txt"]) == 0
-    assert executed == [("wc file.txt", {"shell": True, "check": False})]
+    assert executed == [(["wc", "file.txt"], {"check": False})]
     assert "Command validated against indexed help" in capsys.readouterr().err
+
+
+def test_catalog_rejects_unoffered_switch_in_model_operands(tmp_path, monkeypatch, capsys):
+    target = tmp_path / "ls.json"
+    entry = {
+        "catalog": parse_help(
+            "Usage: ls [OPTION]... [FILE]...\n\nOptions:\n  -a, --all  Include hidden entries.\n",
+            command_path=("ls",),
+            engine=load_engine(),
+        )
+    }
+    assert "--all" in form_from_page(entry).options
+    target.write_text(json.dumps({"pages": {"ls": entry}}))
+    monkeypatch.setattr(
+        "helpcat.commander.request_plan",
+        lambda *args, **kwargs: {
+            "steps": [{"path": "ls", "options": {}, "args": ["--all", "notes.txt"]}],
+            "question": "",
+        },
+    )
+    assert preview_request(["--catalog", str(target), "Use ls on notes.txt"]) == 2
+    captured = capsys.readouterr()
+    assert "option --all was not offered" in captured.err
+    assert not captured.out
+
+
+def test_confirmed_pipeline_propagates_producer_failure(tmp_path, monkeypatch):
+    marker = tmp_path / "ran"
+    monkeypatch.setattr("helpcat.commander.confirm_run", lambda: True)
+    commands = [
+        [sys.executable, "-c", "raise SystemExit(7)"],
+        [sys.executable, "-c", "import sys; sys.stdin.read()"],
+        [
+            sys.executable,
+            "-c",
+            "from pathlib import Path; import sys; Path(sys.argv[1]).touch()",
+            str(marker),
+        ],
+    ]
+    assert review_invocations(commands, [], links=("|", "&&"), run=True) == 7
+    assert not marker.exists()
+
+
+def test_help_evidence_cannot_move_the_terminal_cursor(monkeypatch, capsys):
+    monkeypatch.setattr("helpcat.commander.sys.stdout.isatty", lambda: True)
+    monkeypatch.setenv("NO_COLOR", "1")
+    review_invocations([["wc", "notes.txt"]], ["Read a file.\x1b[2J\rAnother command"])
+    output = capsys.readouterr().out
+    assert "\x1b" not in output and "\r" not in output
+    assert "Read a file." in output
+
+
+def test_sed_replacement_treats_the_search_text_as_literal():
+    request = "Replace every occurrence of old.txt with new.txt in data.txt using sed."
+    assert sed_replacement(request) == r"s/old\.txt/new.txt/g"
 
 
 def test_unseen_command_leaf_uses_catalog_through_cli(tmp_path, monkeypatch, capsys):
@@ -564,6 +668,25 @@ def test_pipeline_uses_documented_standard_input_without_file_argument(
     assert "standard input" in capsys.readouterr().err
 
 
+def test_pull_and_run_binds_same_image_without_the_model(tmp_path, monkeypatch, capsys):
+    catalog = tmp_path / "docker.json"
+    pages = {
+        "docker pull": page("docker pull", "[OPTIONS] NAME[:TAG|@DIGEST]", "Download an image"),
+        "docker run": page("docker run", "[OPTIONS] IMAGE [COMMAND] [ARG...]", "Run a container"),
+    }
+    catalog.write_text(json.dumps({"pages": pages}))
+    request = "docker pull hello-world image from Docker Hub then run it"
+
+    def model(*args, **kwargs):
+        pytest.fail("the two steps already have an explicit image")
+
+    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    assert preview_request(["--catalog", str(catalog), "::", "--tool", "docker", request]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "docker pull hello-world && docker run hello-world"
+    )
+
+
 def test_documented_required_option_group_accepts_one_alias(tmp_path, monkeypatch, capsys):
     cut = parse_help(
         "Usage: cut OPTION... [FILE]...\n\nOptions:\n"
@@ -581,9 +704,14 @@ def test_documented_required_option_group_accepts_one_alias(tmp_path, monkeypatc
     assert compile_invocations({"steps": [step]}, pages, {"cut": form})[0] == [
         ["cut", "--fields=2", "data.csv"]
     ]
-    for options in ({}, {"--fields": "2", "--bytes": "3"}, {"-f": "2", "--fields": "3"}):
+    invalid_options = (
+        ({}, "exactly one"),
+        ({"--fields": "2", "--bytes": "3"}, "exactly one"),
+        ({"-f": "2", "--fields": "3"}, "conflicting values for aliases"),
+    )
+    for options, reason in invalid_options:
         step["options"] = options
-        with pytest.raises(ValueError, match="exactly one"):
+        with pytest.raises(ValueError, match=reason):
             compile_invocations({"steps": [step]}, pages, {"cut": form})
 
     catalog = tmp_path / "cut.json"

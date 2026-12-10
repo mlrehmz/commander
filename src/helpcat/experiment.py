@@ -177,7 +177,7 @@ def main(argv=None):
             "final",
         ],
     )
-    parser.add_argument("--manifest", default="examples/synthetic-corpus/manifest.json")
+    parser.add_argument("--manifest", type=Path, help="path to the capture manifest")
     parser.add_argument("--output", default="artifacts/crf.model")
     parser.add_argument("--output-dir")
     parser.add_argument("--resume", action="store_true")
@@ -192,7 +192,9 @@ def main(argv=None):
             raise ValueError(
                 "Final evaluation requires a frozen manifest, calibrated policy, and selected engine"
             )
-        manifest_bytes = Path(args.manifest).read_bytes()
+        if args.manifest is None:
+            parser.error("--manifest is required for " + args.operation)
+        manifest_bytes = args.manifest.read_bytes()
         manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
         data, pages = load_manifest(
             args.manifest,

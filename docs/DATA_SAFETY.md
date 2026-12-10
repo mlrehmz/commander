@@ -32,12 +32,12 @@ offline, non-root, time/output/resource limited, and writes captures atomically.
 
 ## Versioning and review
 
-Git tracks the small, reviewable corpus and contract files. SHA-256 manifests
-bind captures, annotations, and audits to exact bytes; derived artifacts must
-name their input hashes and configuration. This provides content-addressed
-lineage without adding a DVC runtime dependency or duplicating the current corpus
-in a second storage system. If data volume later outgrows Git, DVC can manage
-large objects while the same hashes and manifest remain the contract.
+This publication contains the code, schemas, documentation, and synthetic
+examples. It does not contain captured help, annotation packets, manifests,
+private review records, or trained checkpoints. A future data release must bind
+each capture, annotation, and audit to exact hashes and document source-specific
+reuse and redistribution terms. Keep derived artifacts separate from their
+authoritative inputs.
 
 Before admission, validate the receipt schema, capture digest, manifest split and
 leakage rules, annotation alignment, source audit and redistribution permission.

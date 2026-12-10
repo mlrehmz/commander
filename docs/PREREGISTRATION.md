@@ -1,7 +1,7 @@
 # Preregistration v1 — 2026-11-19
 
-Protocol registered before evaluation.
-The committed SPEC.md is the full protocol and takes precedence over this summary.
+This protocol was recorded before model training. The committed SPEC.md is the
+full protocol and takes precedence over this summary.
 
 Protocol implementation note (2026-11-22, before any training): choose neural
 checkpoints by development macro-F1 over labels present in either gold or

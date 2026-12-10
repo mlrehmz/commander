@@ -40,4 +40,4 @@ The dependency metadata below is the lockfile inventory gathered during developm
 | torch | 2.9.0+cpu | BSD-3-Clause |
 | typing_extensions | 4.16.0 | PSF-2.0 |
 
-CPU-only Torch uses the explicit PyTorch CPU package index; runtime dependencies remain separate. The runtime install excludes the default development group, as well as the optional research and neural groups. Collection dependencies have their own hash-locked file and exact primary-package notices. Local checks use Linux x86_64 and Python 3.13.16; the workflow is configured for Python 3.12 and 3.13 on Ubuntu. `make check` exercises the development environment; metadata alone is not a legal review.
+CPU-only Torch uses the explicit PyTorch CPU package index; runtime dependencies remain separate. The runtime install excludes the default development group, as well as the optional research and neural groups. Collection dependencies have their own hash-locked file and exact primary-package notices. Local checks use Linux x86_64 and Python 3.13.16; CI also uses Python 3.13 on Ubuntu. `make check` exercises the development environment; metadata alone is not a legal review.

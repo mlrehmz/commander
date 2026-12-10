@@ -4,8 +4,12 @@ from contextlib import contextmanager
 import os
 import shutil
 import sys
-from threading import Event, Thread
+from threading import Event, RLock, Thread
 from time import monotonic
+
+from .terminal_review import visible_text
+
+_OUTPUT_LOCK = RLock()
 
 
 class TerminalProgress:
@@ -15,37 +19,44 @@ class TerminalProgress:
         self.active = False
 
     def message(self, message, *, color=None):
-        self.clear()
-        if self.color and color:
-            message = f"\x1b[{color}m{message}\x1b[0m"
-        print(message, file=sys.stderr, flush=True)
+        message = visible_text(message)
+        with _OUTPUT_LOCK:
+            self.clear()
+            if self.color and color:
+                message = f"\x1b[{color}m{message}\x1b[0m"
+            print(message, file=sys.stderr, flush=True)
 
     def draw(self, message, *, color="36"):
         if self.live:
-            width = shutil.get_terminal_size().columns
-            line = message[: max(width - 1, 0)]
-            if self.color:
-                line = f"\x1b[{color}m{line}\x1b[0m"
-            print(f"\r\x1b[K{line}", end="", file=sys.stderr, flush=True)
-            self.active = True
+            with _OUTPUT_LOCK:
+                width = shutil.get_terminal_size().columns
+                line = visible_text(message)[: max(width - 1, 0)]
+                if self.color:
+                    line = f"\x1b[{color}m{line}\x1b[0m"
+                print(f"\r\x1b[K{line}", end="", file=sys.stderr, flush=True)
+                self.active = True
 
     def clear(self):
-        if self.active:
-            print("\r\x1b[K", end="", file=sys.stderr, flush=True)
-            self.active = False
+        with _OUTPUT_LOCK:
+            if self.active:
+                print("\r\x1b[K", end="", file=sys.stderr, flush=True)
+                self.active = False
 
     def batch(self, stage, done, total, latest, workers):
         percent = done * 100 // total
         message = f"{stage}  {percent:3}%  {done}/{total} pages"
         if done != total:
             message += f"  ·  {workers} workers"
-        if latest.startswith("Skipped "):
-            self.message(f"{message}  ·  {latest}", color="33")
-        elif done == total:
-            self.message(f"{message}  ·  {latest}", color="32")
+        if done == total:
+            color = "33" if latest.startswith("Skipped ") else "32"
+            self.message(f"{message}  ·  {latest}", color=color)
         elif self.live:
             filled = percent // 10
-            self.draw(f"[{'#' * filled}{'.' * (10 - filled)}]  {message}  ·  {latest}")
+            color = "33" if latest.startswith("Skipped ") else "36"
+            self.draw(
+                f"[{'#' * filled}{'.' * (10 - filled)}]  {message}  ·  {latest}",
+                color=color,
+            )
         elif done == 0:
             self.message(message)
 

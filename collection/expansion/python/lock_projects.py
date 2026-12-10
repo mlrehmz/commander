@@ -16,25 +16,27 @@ def main():
     def resolve(row):
         name = row["package"]
         requirement = folder / (name + ".in")
+        lock = folder / (name + ".lock")
         requirement.write_text(f"{name}=={row['version']}\n")
         result = subprocess.run(
             [
                 "uv",
                 "pip",
                 "compile",
-                str(requirement),
+                str(requirement.relative_to(root)),
                 "--python-version",
-                "3.12",
+                "3.13",
                 "--generate-hashes",
                 "--only-binary",
                 ":all:",
                 "--quiet",
                 "-o",
-                str(folder / (name + ".lock")),
+                str(lock.relative_to(root)),
             ],
             capture_output=True,
             text=True,
             env=dict(os.environ),
+            cwd=root,
         )
         (folder / (name + ".resolution.log")).write_text(result.stderr)
         return {"package": name, "version": row["version"], "locked": result.returncode == 0}

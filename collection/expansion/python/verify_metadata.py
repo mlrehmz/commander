@@ -59,7 +59,7 @@ def fetch(name):
                 if (
                     f["packagetype"] == "bdist_wheel"
                     and not f.get("yanked")
-                    and Version("3.12.15") in SpecifierSet(f.get("requires_python") or "")
+                    and Version("3.13.0") in SpecifierSet(f.get("requires_python") or "")
                 ):
                     supported = True
             except InvalidSpecifier:

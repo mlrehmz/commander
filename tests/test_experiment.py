@@ -117,7 +117,18 @@ def test_pilot_validation_reports_training_separately_from_development(capsys):
 
 
 def test_neural_training_refuses_the_incomplete_pilot_manifest(tmp_path, capsys):
-    assert main(["train-neural", "--output-dir", str(tmp_path)]) == 1
+    assert (
+        main(
+            [
+                "train-neural",
+                "--manifest",
+                "examples/synthetic-corpus/manifest.json",
+                "--output-dir",
+                str(tmp_path),
+            ]
+        )
+        == 1
+    )
     assert "train: requires 36 real projects" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == []
 

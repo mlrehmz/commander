@@ -21,3 +21,38 @@ artifacts/
 /corpus/annotations/audit/synthetic-indent-v1-seed-*/
 
 /PROGRESS.md
+
+# Exclude workspace-specific instruction and state files.
+**/AGENTS.md
+**/CLAUDE.md
+**/CODEX.md
+**/.agents/
+**/.codex/
+**/.claude/
+**/PROGRESS.md
+**/TODO.md
+**/TODOS.md
+**/NOTES.md
+**/MEMORY.md
+
+# Captures, annotations, manifests, and generated collection results stay local.
+/corpus/intake/
+/corpus/annotations/
+/corpus/manifests/
+/.helpcat-heldout/
+/collection/expansion/*.json
+/collection/expansion/**/*.json
+/collection/expansion/**/*.jsonl
+/collection/expansion/**/*.csv
+/collection/expansion/**/*.txt
+/collection/expansion/**/*.yaml
+/collection/expansion/**/*.yml
+/collection/expansion/**/*.resolution.log
+/collection/expansion/**/*.sha256
+
+# Model checkpoints are not source code or release artifacts.
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.gguf

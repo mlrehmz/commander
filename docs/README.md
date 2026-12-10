@@ -1,17 +1,38 @@
-# Commander and HelpCat documentation
+# HelpCat documentation
 
-Start with the [project overview](../README.md). The [Commander guide](COMMANDER.md)
-shows installation, indexing, previews, confirmation, and model setup.
+For a quick overview, start with the [project README](../README.md), then see the
+[architecture](ARCHITECTURE.md) and [development results](COMPARISON.md).
 
-## Use the tools
+## Use the parser
 
-- [Commander terminal guide](COMMANDER.md) - [HelpCat catalog and parsing specification](SPEC.md) - [Runtime and research dependencies](DEPENDENCIES.md)
+- [Project overview, installation, and examples](../README.md)
+- [Dependencies and install profiles](DEPENDENCIES.md)
+- [Catalog and parsing specification](SPEC.md)
 
-## Understand the design and results
+## Use Commander
 
-- [Architecture and component boundaries](ARCHITECTURE.md) - [Development results and limits](COMPARISON.md) - [Registered experiment protocol](PREREGISTRATION.md) - [Model card](MODEL_CARD.md)
+- [Terminal assistant, indexed-help cache, and command review flow](COMMANDER.md)
+
+## Understand the design and research
+
+- [Architecture and component boundaries](ARCHITECTURE.md)
+- [Registered experiment protocol](PREREGISTRATION.md)
+- [Historical development comparison](COMPARISON.md)
 
 ## Work with data
 
-- [Collection controls](../collection/README.md) - [Expansion plans and manifest workflow](../collection/expansion/README.md) - [Collection design](COLLECTION_DESIGN.md)
-- [Data safety and receipt contract](DATA_SAFETY.md) - [Annotation guidelines and provenance](ANNOTATION_GUIDELINES.md) - [Dataset datasheet](DATASHEET.md)
+- [Data safety, contracts, and lineage](DATA_SAFETY.md)
+- [Collection design](COLLECTION_DESIGN.md)
+- [Collection tools](../collection/README.md)
+- [Manifest pipeline](../collection/expansion/README.md)
+- [Annotation guidelines](ANNOTATION_GUIDELINES.md)
+- [Dataset datasheet](DATASHEET.md)
+
+## Model and results artifacts
+
+- [Model card](MODEL_CARD.md)
+- [Semantic inference rules](SEMANTIC_RULES.md)
+- [Pilot-only diagnostic](PILOT_DIAGNOSTIC.json)
+
+The pilot diagnostic is a historical training regression artifact, not an
+evaluation report and not reproducible from the included synthetic fixture.

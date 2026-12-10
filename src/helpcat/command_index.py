@@ -1,6 +1,7 @@
 """Collect help pages and report progress as command paths are discovered."""
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import monotonic
 
 from . import parse_help
+from .catalog_cache import read_saved_catalog
 from .core import MAX_INPUT_BYTES
 from .terminal_progress import TerminalProgress
 from .usage_rules import documented_conflicts
@@ -20,8 +22,8 @@ MAX_DEPTH = 5
 MAX_PAGES = 384
 
 
-def capture_help(tool, executable, args, cwd):
-    env = {
+def help_environment(cwd):
+    return {
         "PATH": os.defpath,
         "HOME": cwd,
         "XDG_CONFIG_HOME": cwd,
@@ -32,11 +34,28 @@ def capture_help(tool, executable, args, cwd):
         "DOCKER_CLI_HINTS": "false",
         "LC_ALL": "C",
     }
+
+
+def initialize_git_context(executable, cwd):
+    result = subprocess.run(
+        ["git", "init", "--quiet"],
+        executable=executable,
+        cwd=cwd,
+        env=help_environment(cwd),
+        capture_output=True,
+        timeout=4,
+        check=False,
+    )
+    if result.returncode:
+        raise ValueError("could not prepare an isolated repository for Git help")
+
+
+def capture_help(tool, executable, args, cwd):
     result = subprocess.run(
         [tool, *args],
         executable=executable,
         cwd=cwd,
-        env=env,
+        env=help_environment(cwd),
         capture_output=True,
         timeout=4,
         check=False,
@@ -45,7 +64,7 @@ def capture_help(tool, executable, args, cwd):
     accepted = (0, 129) if tool == "git" else (0,)
     if result.returncode not in accepted or len(data) > MAX_INPUT_BYTES:
         raise ValueError(f"help unavailable (exit {result.returncode})")
-    return data.decode("utf-8")
+    return data.decode("utf-8", errors="replace")
 
 
 def git_advertised_paths(source, path):
@@ -55,8 +74,12 @@ def git_advertised_paths(source, path):
         parent = pending.pop()
         if len(parent) > MAX_DEPTH:
             continue
-        prefix = r"(?:usage:|or:)\s+" + re.escape(" ".join(parent))
-        names = re.findall(rf"^\s*{prefix}(?:\s+\[[^\n]*?\])*?\s+({NAME})(?=\s|$)", source, re.M)
+        prefix = r"(?:usage:|or:)[ \t]+" + re.escape(" ".join(parent))
+        names = re.findall(
+            rf"^[ \t]*{prefix}(?=[ \t]|$)(?:[ \t]+\[[^\n]*?\])*?[ \t]+({NAME})(?=[ \t]|$)",
+            source,
+            re.M,
+        )
         for name in names:
             child = (*parent, name)
             key = " ".join(child)
@@ -115,21 +138,26 @@ def import_help(path, help_file, engine, target):
 def index_explicit_help(path, executable, engine, target):
     """Fetch a specific installed command's help without guessing child paths."""
     with TemporaryDirectory(prefix=f"commander-{path[0]}-") as cwd:
+        if path[0] == "git":
+            initialize_git_context(executable, cwd)
         source = capture_help(path[0], executable, help_arguments(path), cwd)
     save_help_page(path, source, engine, target)
 
 
 def save_help_page(path, source, engine, target):
     key = " ".join(path)
-    usage = rf"^[ \t]*usage:[ \t]+{re.escape(key)}(?=\s|$)"
-    if not re.search(usage, source, flags=re.I | re.M):
+    usage = (
+        rf"^[ \t]*(?i:usage):[ \t]+{re.escape(key)}"
+        r"(?:[ \t]*$|[ \t]+(?=[-\[<{(]|[A-Z][A-Z0-9_-]*(?:[ \t\[.:|]|$)))"
+    )
+    if not re.search(usage, source, flags=re.M):
         raise ValueError(f"the help text does not document the specified path: {key}")
     catalog = parse_help(source, command_path=path, engine=engine)
     if catalog["status"] == "failed":
         raise ValueError("HelpCat could not extract a catalog")
     snapshot = (
-        json.loads(target.read_text(encoding="utf-8"))
-        if target.exists()
+        read_saved_catalog(target)
+        if target.exists() or target.is_symlink()
         else {"version": f"{path[0]} (imported help)", "pages": {}, "failures": {}}
     )
     if any(not (name == path[0] or name.startswith(path[0] + " ")) for name in snapshot["pages"]):
@@ -139,13 +167,14 @@ def save_help_page(path, source, engine, target):
         "children": {},
         "usage_rules": documented_conflicts(catalog),
     }
-    snapshot["failures"].pop(key, None)
+    snapshot.setdefault("failures", {}).pop(key, None)
     save_snapshot(snapshot, target)
     print(f"Indexed {key} from help ({catalog['status']})")
     print(f"Saved {target}")
 
 
 def save_snapshot(snapshot, target):
+    snapshot["indexed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     target.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False) as out:
         temp = Path(out.name)
@@ -183,6 +212,8 @@ def index_tool(tool, executable, engine, target, *, jobs):
     start = monotonic()
     display.message(f"Indexing {tool} help")
     with TemporaryDirectory(prefix=f"commander-{tool}-") as cwd:
+        if tool == "git":
+            initialize_git_context(executable, cwd)
         version = capture_help(tool, executable, ["--version"], cwd).strip()
         root = (tool,)
         batch = [root]
@@ -200,7 +231,7 @@ def index_tool(tool, executable, engine, target, *, jobs):
                 index_batch(
                     pool, tool, executable, batch, cwd, engine, pages, failures, display, jobs
                 )
-                if tool == "git":
+                if tool == "git" and git_commands:
                     candidates, git_commands = git_commands, []
                 else:
                     candidates = sorted(
@@ -243,3 +274,7 @@ def index_tool(tool, executable, engine, target, *, jobs):
     if limit_reached:
         print("Discovery reached the depth or page limit.")
     print(f"Saved {target}")
+    if failures:
+        print("Skipped help pages:")
+        for path, reason in sorted(failures.items()):
+            print(f"  {path}: {reason}")
