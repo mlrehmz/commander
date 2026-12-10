@@ -2,6 +2,9 @@ EXPANSION_SCRIPTS := collection/expansion/prepare_dataset.py collection/expansio
 
 .PHONY: check synthetic-diagnostic assembler-gate final-evaluation
 check:
+	uv run --locked helpcat --help
+	uv run --locked commander --help
+	uv run --locked cmd --help
 	uv run --locked --group dev --group research --group neural ruff check src tests collection/*.py $(EXPANSION_SCRIPTS)
 	uv run --locked --group dev --group research --group neural ruff format --check src tests collection/*.py $(EXPANSION_SCRIPTS)
 	uv run --locked --group dev --group research --group neural pytest -q
