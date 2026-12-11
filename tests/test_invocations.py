@@ -135,7 +135,7 @@ def test_run_requires_confirmation_before_executing_indexed_command(tmp_path, mo
         or type("Result", (), {"returncode": 0})(),
     )
     monkeypatch.setattr(
-        "helpcat.commander.request_plan",
+        "helpcat.model_client.request_plan",
         lambda *args, **kwargs: {
             "steps": [{"path": "wc", "options": {}, "args": ["file.txt"]}],
             "question": "",
@@ -170,7 +170,7 @@ def test_catalog_rejects_unoffered_switch_in_model_operands(tmp_path, monkeypatc
     assert "--all" in form_from_page(entry).options
     target.write_text(json.dumps({"pages": {"ls": entry}}))
     monkeypatch.setattr(
-        "helpcat.commander.request_plan",
+        "helpcat.model_client.request_plan",
         lambda *args, **kwargs: {
             "steps": [{"path": "ls", "options": {}, "args": ["--all", "notes.txt"]}],
             "question": "",
@@ -184,7 +184,7 @@ def test_catalog_rejects_unoffered_switch_in_model_operands(tmp_path, monkeypatc
 
 def test_confirmed_pipeline_propagates_producer_failure(tmp_path, monkeypatch):
     marker = tmp_path / "ran"
-    monkeypatch.setattr("helpcat.commander.confirm_run", lambda: True)
+    monkeypatch.setattr("helpcat.command_execution.confirm_run", lambda: True)
     commands = [
         [sys.executable, "-c", "raise SystemExit(7)"],
         [sys.executable, "-c", "import sys; sys.stdin.read()"],
@@ -247,7 +247,7 @@ def test_unseen_command_leaf_uses_catalog_through_cli(tmp_path, monkeypatch, cap
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request(["--catalog", str(path), request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "docker image inspect alpine:3.20"
     assert (
@@ -263,7 +263,7 @@ def test_unseen_command_leaf_uses_catalog_through_cli(tmp_path, monkeypatch, cap
         result["steps"] *= 2
         return result
 
-    monkeypatch.setattr("helpcat.commander.request_plan", repeated_model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", repeated_model)
     assert preview_request(["--catalog", str(path), request]) == 2
     result = capsys.readouterr()
     assert result.out == ""
@@ -315,7 +315,7 @@ def test_multiple_explicit_instructions_get_independent_required_slots(
             assert [v["properties"]["path"]["const"] for v in variants] == [step["path"]]
         return {"steps": slots, "question": ""}
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request(["--catalog", str(path), request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == (
         "docker pull alpine:3.20 && docker image inspect alpine:3.20"
@@ -345,7 +345,7 @@ def test_imported_tool_plans_from_help_and_preserves_catalog_on_mismatch(
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request(["Show where uv stores its cache"]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "uv cache dir"
     help_file.write_text(help_file.read_text().replace("uv cache dir", "uv python dir"))
@@ -370,7 +370,7 @@ def test_imported_tool_plans_from_help_and_preserves_catalog_on_mismatch(
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", bound_model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", bound_model)
     assert (
         preview_request(['Use uv to show where its cache lives with --cache-dir "/tmp/my cache"'])
         == 0
@@ -388,7 +388,7 @@ def test_imported_tool_plans_from_help_and_preserves_catalog_on_mismatch(
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", only_named_form)
+    monkeypatch.setattr("helpcat.model_client.request_plan", only_named_form)
     assert preview_request(["Use uv to show the cache directory with --cache-dir /tmp/test"]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "uv cache dir --cache-dir /tmp/test"
 
@@ -500,7 +500,7 @@ def test_files_from_usage_constrains_model_argument_count(tmp_path, monkeypatch,
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert (
         preview_request(
             ["--catalog", str(path), "::", "--tool", "wc", "Use wc with --files0-from=/tmp/list"]
@@ -548,7 +548,7 @@ def test_quoted_filter_with_embedded_quotes_is_a_single_operand(tmp_path, monkey
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request(["--catalog", str(path), "::", "--tool", "jq", request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == f"jq '{expression}' config.json"
 
@@ -557,7 +557,7 @@ def test_quoted_filter_with_embedded_quotes_is_a_single_operand(tmp_path, monkey
         result["steps"][0]["args"].append("config.json")
         return result
 
-    monkeypatch.setattr("helpcat.commander.request_plan", repeated_file)
+    monkeypatch.setattr("helpcat.model_client.request_plan", repeated_file)
     assert preview_request(["--catalog", str(path), "::", "--tool", "jq", request]) == 2
     assert "model repeated an input" in capsys.readouterr().err
     assert (
@@ -593,12 +593,12 @@ def test_ordered_request_scopes_paths_and_literals_to_each_indexed_tool(
             assert choice["properties"]["args"]["minItems"] == 1
         return result
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request([request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "wc counts.txt && base64 payload.bin"
 
     result["steps"]["step_2"]["args"] = ["counts.txt"]
-    monkeypatch.setattr("helpcat.commander.request_plan", lambda *args, **kwargs: result)
+    monkeypatch.setattr("helpcat.model_client.request_plan", lambda *args, **kwargs: result)
     assert preview_request([request]) == 2
     captured = capsys.readouterr()
     assert not captured.out
@@ -648,7 +648,7 @@ def test_pipeline_uses_documented_standard_input_without_file_argument(
         assert choice["properties"]["args"]["maxItems"] == 0
         return plan
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request([request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "base64 payload.bin | wc"
 
@@ -680,7 +680,7 @@ def test_pull_and_run_binds_same_image_without_the_model(tmp_path, monkeypatch, 
     def model(*args, **kwargs):
         pytest.fail("the two steps already have an explicit image")
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request(["--catalog", str(catalog), "::", "--tool", "docker", request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == (
         "docker pull hello-world && docker run hello-world"
@@ -736,7 +736,7 @@ def test_documented_required_option_group_accepts_one_alias(tmp_path, monkeypatc
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     request = "Use cut to select field 2 with delimiter ',' from data.csv."
     assert preview_request(["--catalog", str(catalog), "::", "--tool", "cut", request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "cut --fields=2 --delimiter=, data.csv"
@@ -802,7 +802,7 @@ def test_tool_is_inferred_from_indexed_help_and_sed_script_is_a_positional(
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", model)
     assert preview_request(["Show the first 5 lines of data.txt"]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "head --lines=5 data.txt"
 
@@ -822,6 +822,6 @@ def test_tool_is_inferred_from_indexed_help_and_sed_script_is_a_positional(
             "question": "",
         }
 
-    monkeypatch.setattr("helpcat.commander.request_plan", sed_model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", sed_model)
     assert preview_request([sed_request]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "sed s/old/new/g data.txt"

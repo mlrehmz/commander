@@ -5,7 +5,12 @@ import json
 
 
 def request_plan(prompt, system, schema, port, *, cache_prompt):
-    """Return the JSON plan from the loopback chat endpoint."""
+    """Return an untrusted JSON plan from the loopback chat endpoint.
+
+    Send one system message, one user message, and the supplied schema.
+    Raise ValueError for a timeout, bad HTTP result, oversized reply, or
+    malformed JSON. The caller must validate command choices before use.
+    """
     body = json.dumps(
         {
             "messages": [

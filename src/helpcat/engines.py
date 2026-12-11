@@ -53,6 +53,10 @@ def _load_policy(path, name):
 
 
 def load_engine(name="rules", *, model=None, policy=None, cache=None):
+    """Build the selected tagger after checking its model and policy.
+
+    The rules engine does not import Torch or the research libraries.
+    Learned engines need explicit model and experimental policy inputs."""
     if name not in ("rules", "crf", "neural"):
         raise ValueError(f"unknown engine: {name}")
     if cache is not None and name != "neural":
@@ -70,7 +74,7 @@ def load_engine(name="rules", *, model=None, policy=None, cache=None):
         if model is None:
             raise ValueError("neural engine requires --model")
         from .neural import LineModel, NeuralTagger
-        from .training import load_checkpoint, restore_checkpoint
+        from .checkpoints import load_checkpoint, restore_checkpoint
 
         payload = load_checkpoint(model)
         network = LineModel(use_cnn=payload["model_config"]["use_cnn"])

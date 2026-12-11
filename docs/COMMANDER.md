@@ -90,6 +90,10 @@ explanations. `cmd explain` looks up a specific option. For a sequence of explic
 recognized actions, such as pulling and then inspecting an image, each
 instruction gets a required step.
 
+This lookup runs in Commander before the model call. The model cannot search the
+catalog or ask for more help. Read the [exact system prompts and context selection](MODEL_PROMPTS.md)
+for the full request format and its limits.
+
 The same confirmation applies to `cmd run`. Review output and confirmation
 input must both be attached to a terminal. Use `cmd :: --preview "..."` to
 show the validated command without asking to run it.

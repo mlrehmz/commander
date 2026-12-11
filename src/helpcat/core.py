@@ -28,6 +28,9 @@ LABELS = (
 
 
 def canonicalize(text):
+    """Return canonical text and its hashes without running a command.
+
+    All catalog line and column spans refer to this returned text."""
     if not isinstance(text, str):
         raise ValueError("input must be UTF-8 text")
     try:
@@ -52,6 +55,7 @@ def canonicalize(text):
 
 
 def field(lines, spans, *, value=None, rule="identity"):
+    """Build a source-backed value with its literal text and evidence spans."""
     evidence = [{"line": line, "start": start, "end": end} for line, start, end in spans]
     literal = "\n".join(lines[line - 1][start:end] for line, start, end in spans)
     return {
@@ -205,6 +209,9 @@ def _catalog_contract_issues(catalog):
 
 
 def validate_catalog(catalog):
+    """Return a catalog after schema and source-contract checks.
+
+    Raise ValueError when structure, spans, hashes, or declared values disagree."""
     _catalog_validator().validate(catalog)
     issues = _catalog_contract_issues(catalog)
     if issues:

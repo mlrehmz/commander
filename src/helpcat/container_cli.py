@@ -6,9 +6,10 @@ import shlex
 import sys
 
 from . import ParserEngine, parse_help
-from .commander import QUICK_REQUESTS
+from .request_routing import QUICK_REQUESTS
 from .core import MAX_INPUT_BYTES
-from .invocations import compile_invocations, form_from_page
+from .invocations import compile_invocations
+from .command_forms import form_from_page
 
 DEMO_HELP = {
     "git status": (
@@ -23,6 +24,7 @@ DEMO_HELP = {
 
 
 def parse_stdin(command_path):
+    """Read bounded UTF-8 help from stdin and print a JSON catalog."""
     try:
         data = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
         if len(data) > MAX_INPUT_BYTES:
@@ -43,6 +45,7 @@ def parse_stdin(command_path):
 
 
 def main(argv=None):
+    """Preview a bundled recipe or parse stdin inside the restricted image."""
     parser = argparse.ArgumentParser(
         prog="commander", description="Preview sample commands or parse help text from stdin."
     )

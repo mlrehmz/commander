@@ -4,6 +4,7 @@ from dataclasses import dataclass, field as dc_field
 import re
 
 from .core import LABELS, canonicalize, field, validate_catalog
+from .tagging import LineTagger
 
 TOKEN = re.compile(
     r"--(?:\[no-\])?[A-Za-z0-9][\w-]*|-([A-Za-z])(?:\|\1{2,})+|"
@@ -26,6 +27,7 @@ BOX_HEADING = re.compile(r"^\s*[╭┌┏][─━ -]*([A-Za-z][A-Za-z ]*?)[─�
 
 
 def content_bounds(line):
+    """Find source content bounds while keeping original column offsets."""
     start = len(line) - len(line.lstrip())
     end = len(line.rstrip())
     boxed = (
@@ -105,9 +107,12 @@ def tokenize(line):
 
 
 class RulesTagger:
+    """Label common help layouts using source syntax and indentation."""
+
     name = "rules"
 
     def predict(self, lines):
+        """Return one rule label and score per line in the original order."""
         output, section, active = [], "", False
         declaration_indent = 0
         usage_active = False
@@ -160,7 +165,11 @@ class RulesTagger:
 
 @dataclass
 class ParserEngine:
-    tagger: object = dc_field(default_factory=RulesTagger)
+    """Keep the tagger and selection policy used by the shared assembler.
+
+    threshold is in [0,1]. Rule scores are not calibrated probabilities."""
+
+    tagger: LineTagger = dc_field(default_factory=RulesTagger)
     threshold: float = 0.0
     version: str = "rules-2"
     calibrated: bool = False
@@ -171,6 +180,7 @@ class ParserEngine:
 
 
 def literal_semantics(lines, record):
+    """Read explicit source notation without guessing missing semantics."""
     meta = record["metavar"]
     if meta and len(meta["evidence"]) == 1:
         literal = meta["literal"]
@@ -199,6 +209,10 @@ def literal_semantics(lines, record):
 
 
 def assemble(source, command_path, predictions, engine):
+    """Build a catalog from canonical text and aligned line predictions.
+
+    Keep literal values and exact source spans. Unknown semantics stay
+    null. Diagnostics record unsupported or ambiguous source structures."""
     lines = source["canonical_text"].split("\n")
     if len(predictions) != len(lines) or any(
         label not in LABELS or not 0 <= score <= 1 for label, score in predictions
@@ -398,6 +412,10 @@ def assemble(source, command_path, predictions, engine):
 
 
 def parse_help(text: str, *, command_path: tuple[str, ...], engine: ParserEngine) -> dict:
+    """Parse supplied help into a validated catalog without running a tool.
+
+    command_path supplies the scope. engine selects line labels; all
+    engines use the same source-backed assembler."""
     if not command_path or any(not isinstance(p, str) or not p.strip() for p in command_path):
         raise ValueError("command_path must contain nonempty strings")
     try:

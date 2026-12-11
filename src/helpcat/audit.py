@@ -53,6 +53,10 @@ def _default_marker(field, lines):
 
 
 def audit_catalog(catalog):
+    """Return evidence errors in a schema-valid catalog.
+
+    Check source spans, literal text, token bounds, and allowed transforms.
+    An empty list means these checks found no issue; it is not an accuracy score."""
     _catalog_validator().validate(catalog)
     issues = _catalog_contract_issues(catalog)
     if any(

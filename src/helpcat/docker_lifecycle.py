@@ -5,7 +5,8 @@ import json
 import re
 import subprocess
 
-from .invocations import compile_invocations, form_from_page
+from .invocations import compile_invocations
+from .command_forms import form_from_page
 
 
 IMAGE_NAME = r"(?:docker\.io/)?(?:library/)?[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[\w][\w.-]*)?"
@@ -40,6 +41,8 @@ LOCAL_TAG = re.compile(r"[\w][\w.-]{0,127}", re.ASCII)
 
 @dataclass(frozen=True)
 class ImageLifecycle:
+    """A reviewed Docker workflow with explicit image and cleanup commands."""
+
     image: str
     cleanup: bool
     inspect: list[str]
@@ -105,6 +108,9 @@ def remove_namespace_plan(request, pages):
 
 def lifecycle_plan(request, pages):
     # Recognize explicit, complete requests. Other prose can use the catalog planner.
+    """Recognize the supported image workflow and build its review plan.
+
+    Return None for other requests. Live image checks happen after approval."""
     text = " ".join(request.strip().rstrip(".!?").split())
     clauses = re.split(
         r"[.!?] +|, +(?:then +)?(?=(?:run|remove|delete)\b)"
@@ -160,6 +166,7 @@ def lifecycle_plan(request, pages):
 
 
 def image_id(argv):
+    """Read the local image ID; return None when the tag is absent."""
     result = subprocess.run(argv, text=True, capture_output=True, check=False, timeout=10)
     if result.returncode:
         raise ValueError(f"could not check the local image: {result.stderr.strip()}")
@@ -170,6 +177,10 @@ def image_id(argv):
 
 
 def execute_lifecycle(plan, status):
+    """Run the approved workflow and keep cleanup tied to this run.
+
+    Use the resolved image ID. Remove a tag only when this run pulled it
+    and the tag still points to that image."""
     old = image_id(plan.inspect)
     if old is None or not plan.cleanup:
         status(f"Pulling {plan.image}")

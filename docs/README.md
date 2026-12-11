@@ -12,6 +12,8 @@ For a quick overview, start with the [project README](../README.md), then see th
 ## Use Commander
 
 - [Terminal assistant, indexed-help cache, and command review flow](COMMANDER.md)
+- [Exact model prompts and catalog context selection](MODEL_PROMPTS.md)
+- [Source modules and their responsibilities](../src/helpcat/README.md)
 
 ## Understand the design and research
 

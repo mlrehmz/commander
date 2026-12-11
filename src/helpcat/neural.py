@@ -11,6 +11,8 @@ WINDOW_BATCH_SIZE = 8
 
 
 class LineModel(nn.Module):
+    """CPU line tagger with optional byte CNN features and a bidirectional GRU."""
+
     def __init__(self, *, use_cnn=True):
         super().__init__()
         self.config = {
@@ -37,6 +39,7 @@ class LineModel(nn.Module):
         self.head = nn.Linear(256, len(LABELS))
 
     def forward(self, byte_ids, numeric, lengths):
+        """Return label logits for the real lines in each padded batch."""
         if self.embedding is not None:
             batch, lines, width = byte_ids.shape
             embedded = self.embedding(byte_ids.reshape(batch * lines, width)).transpose(1, 2)
@@ -53,6 +56,7 @@ class LineModel(nn.Module):
 
 
 def tensor_batch(pages):
+    """Turn prepared feature windows into CPU tensors and line lengths."""
     if not pages or any(not page["bytes"] for page in pages):
         raise ValueError("batch must contain nonempty page windows")
     lengths = torch.tensor([len(page["bytes"]) for page in pages], dtype=torch.long)
@@ -66,6 +70,8 @@ def tensor_batch(pages):
 
 
 class NeuralTagger:
+    """Run bounded window batches and merge labels back into source order."""
+
     name = "neural"
 
     def __init__(self, model, *, cache=None, threads=None):
@@ -77,6 +83,7 @@ class NeuralTagger:
         self.cache = FeatureCache(cache) if cache else None
 
     def predict(self, lines):
+        """Return one label and score per line, using the feature cache if set."""
         text = "\n".join(lines)
         features = self.cache.get(text) if self.cache else extract_features(text)
         spans = windows(len(lines))

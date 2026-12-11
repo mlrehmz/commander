@@ -149,4 +149,5 @@ class ScoreNamedTagger:
         self.name = name
 
     def predict(self, lines):
+        """Return the wrapped labels and scores under this engine name."""
         raise NotImplementedError("threshold evaluation supplies predictions directly")

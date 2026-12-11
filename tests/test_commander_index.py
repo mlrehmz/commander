@@ -292,6 +292,6 @@ def test_builtin_docker_request_beats_git_list_forms(tmp_path, monkeypatch, caps
     def no_model(*args, **kwargs):
         pytest.fail("the exact Docker suggestion should not call the model")
 
-    monkeypatch.setattr("helpcat.commander.request_plan", no_model)
+    monkeypatch.setattr("helpcat.model_client.request_plan", no_model)
     assert main(["::", "--preview", "List all containers"]) == 0
     assert capsys.readouterr().out.splitlines()[0] == "docker container ls --all"

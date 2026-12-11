@@ -6,6 +6,7 @@ from .core import LABELS
 
 
 def features(lines):
+    """Build per-line CRF features using nearby text and layout."""
     rows = []
     for i, line in enumerate(lines):
         expanded = line.expandtabs(8)
@@ -32,6 +33,8 @@ def features(lines):
 
 
 class CRFTagger:
+    """Load one CRF model and label canonical source lines."""
+
     name = "crf"
 
     def __init__(self, path):
@@ -41,6 +44,7 @@ class CRFTagger:
         self.model.open(str(path))
 
     def predict(self, lines):
+        """Return one label and its score for each input line, in order."""
         self.model.set(features(lines))
         labels = self.model.tag()
         if any(label not in LABELS for label in labels):
@@ -49,6 +53,7 @@ class CRFTagger:
 
 
 def train_crf(pages, path):
+    """Fit the CRF on supplied training examples and save its model."""
     import os
     import tempfile
     from pathlib import Path

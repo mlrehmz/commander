@@ -32,7 +32,8 @@ See the [interactive review and cancellation](docs/COMMANDER.md#git-demo) or [in
    and [resulting catalog](examples/demo-catalog.json).
 2. **Propose and validate.** Commander uses built-in recipes for some requests
    and a local model for other supported requests. It checks proposals against
-   recognized usage forms in the saved help.
+   recognized usage forms in the saved help. Read the
+   [model prompts and context selection](docs/MODEL_PROMPTS.md) for what the model sees.
 3. **Review.** Commander shows the command and supporting help. Running a
    suggested command requires confirmation in the terminal.
 

@@ -23,6 +23,7 @@ MAX_PAGES = 384
 
 
 def help_environment(cwd):
+    """Return a reduced environment for installed-tool help calls."""
     return {
         "PATH": os.defpath,
         "HOME": cwd,
@@ -37,6 +38,7 @@ def help_environment(cwd):
 
 
 def initialize_git_context(executable, cwd):
+    """Create a temporary Git context with local configuration isolated."""
     result = subprocess.run(
         ["git", "init", "--quiet"],
         executable=executable,
@@ -51,6 +53,10 @@ def initialize_git_context(executable, cwd):
 
 
 def capture_help(tool, executable, args, cwd):
+    """Capture help from a trusted installed tool in a temporary directory.
+
+    Apply the help timeout and output limit. This is not a sandbox for an
+    untrusted executable."""
     result = subprocess.run(
         [tool, *args],
         executable=executable,
@@ -68,6 +74,7 @@ def capture_help(tool, executable, args, cwd):
 
 
 def git_advertised_paths(source, path):
+    """Find built-in Git command paths printed in usage text."""
     pending = [path]
     children = {}
     while pending:
@@ -90,6 +97,7 @@ def git_advertised_paths(source, path):
 
 
 def docker_children(source, path):
+    """Read advertised Docker children and omit marked plugin entries."""
     section = False
     children = {}
     for line in source.splitlines():
@@ -107,6 +115,7 @@ def docker_children(source, path):
 
 
 def help_arguments(path):
+    """Return the help arguments for a supported installed-tool adapter."""
     tool, *tail = path
     if tool == "git":
         return [*tail, "-h"]
@@ -116,6 +125,7 @@ def help_arguments(path):
 
 
 def index_page(tool, executable, path, cwd, engine):
+    """Capture one help page and parse it into a catalog result."""
     source = capture_help(tool, executable, help_arguments(path), cwd)
     catalog = parse_help(source, command_path=path, engine=engine)
     if catalog["status"] == "failed":
@@ -145,6 +155,10 @@ def index_explicit_help(path, executable, engine, target):
 
 
 def save_help_page(path, source, engine, target):
+    """Add a supplied page after checking its exact command path.
+
+    Load and validate any old snapshot before replacing it. A mismatched
+    usage path raises ValueError and leaves the saved catalog alone."""
     key = " ".join(path)
     usage = (
         rf"^[ \t]*(?i:usage):[ \t]+{re.escape(key)}"
@@ -174,6 +188,7 @@ def save_help_page(path, source, engine, target):
 
 
 def save_snapshot(snapshot, target):
+    """Write one complete help snapshot with an atomic file replacement."""
     snapshot["indexed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     target.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False) as out:
@@ -187,6 +202,7 @@ def save_snapshot(snapshot, target):
 
 
 def index_batch(pool, tool, executable, batch, cwd, engine, pages, failures, display, jobs):
+    """Capture a batch with a bounded worker pool and collect its results."""
     tasks = {
         pool.submit(index_page, tool, executable, path, cwd, engine): " ".join(path)
         for path in batch
@@ -207,6 +223,10 @@ def index_batch(pool, tool, executable, batch, cwd, engine, pages, failures, dis
 
 
 def index_tool(tool, executable, engine, target, *, jobs):
+    """Discover supported built-in pages and save one tool snapshot.
+
+    This function owns the worker pools and temporary capture directory.
+    Skipped pages are reported rather than treated as parsed help."""
     pages, failures = {}, {}
     display = TerminalProgress()
     start = monotonic()

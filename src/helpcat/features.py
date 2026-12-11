@@ -20,12 +20,16 @@ WINDOW_OVERLAP = 32
 
 
 def windows(length, *, size=WINDOW_SIZE, overlap=WINDOW_OVERLAP):
+    """Split lines into overlapping, bounded windows with their source offsets."""
     if length < 0 or not 0 <= overlap < size:
         raise ValueError("invalid window geometry")
     return [(start, min(length, start + size)) for start in range(0, length, size - overlap)]
 
 
 def merge_predictions(length, predictions):
+    """Choose each line's result from the window with the most context.
+
+    On equal context, keep the earlier window's prediction."""
     chosen = [None] * length
     context = [-1] * length
     for start, rows in sorted(predictions, key=lambda p: p[0]):
@@ -41,6 +45,7 @@ def merge_predictions(length, predictions):
 
 
 def payload_digest(features):
+    """Hash feature values so a cache hit can be checked for corruption."""
     return hashlib.sha256(
         json.dumps(
             {key: features[key] for key in ("bytes", "numeric")},
@@ -87,6 +92,9 @@ def _valid_feature_rows(features, expected_lines, config):
 
 
 def extract_features(text, config=None):
+    """Build fixed-width byte inputs and numeric features from source lines.
+
+    The parser still keeps the full source text for catalog evidence."""
     if config is None:
         config = dict(FEATURE_CONFIG)
     elif isinstance(config, dict):
@@ -131,10 +139,13 @@ def extract_features(text, config=None):
 
 
 class FeatureCache:
+    """Own reusable features keyed by canonical text and feature settings."""
+
     def __init__(self, folder):
         self.folder = Path(folder)
 
     def get(self, text, config=None):
+        """Return checked cached features, or rebuild and save them."""
         if config is None:
             config = dict(FEATURE_CONFIG)
         elif isinstance(config, dict):

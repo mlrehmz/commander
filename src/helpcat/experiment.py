@@ -16,6 +16,7 @@ from .audit import audit_catalog
 
 
 def identities(catalog):
+    """Return invocation-scope and flag-spelling pairs from a catalog."""
     return {
         (tuple(catalog["command_path"]), alias["value"])
         for flag in catalog["flags"]
@@ -24,6 +25,7 @@ def identities(catalog):
 
 
 def flag_counts(prediction, reference):
+    """Count matching, extra, and missing flag identities."""
     expected, actual = identities(reference), identities(prediction)
     return {
         "tp": len(actual & expected),
@@ -33,6 +35,7 @@ def flag_counts(prediction, reference):
 
 
 def rates(counts):
+    """Return precision and recall; use None when a rate has no support."""
     tp, fp, fn = (counts[k] for k in ("tp", "fp", "fn"))
     return {
         "precision": tp / (tp + fp) if tp + fp else None,
@@ -42,6 +45,10 @@ def rates(counts):
 
 
 def assembler_gate(pages):
+    """Check assembly on reference labels from selected development pages.
+
+    This isolates the assembler from model label errors. It does not test
+    model accuracy on held-out tools."""
     totals = dict(tp=0, fp=0, fn=0)
     evidence_audit_issues = 0
     per_page = []
@@ -89,6 +96,10 @@ def assembler_gate(pages):
 
 
 def pilot_diagnostic(pages):
+    """Compare rules and reference labels on training pages only.
+
+    Reject other splits. These counts are regression diagnostics and do
+    not qualify an engine for release."""
     if any(entry["split"] != "train" for entry, _, _ in pages):
         raise ValueError("pilot diagnostics accept training pages only")
     engines = {
@@ -165,6 +176,7 @@ def pilot_diagnostic(pages):
 
 
 def main(argv=None):
+    """Run an explicit validation or research operation on authorized inputs."""
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "operation",

@@ -13,12 +13,17 @@ _OUTPUT_LOCK = RLock()
 
 
 class TerminalProgress:
+    """Own one stderr progress display and its optional waiting thread.
+
+    The waiting context stops and joins its thread when work ends."""
+
     def __init__(self):
         self.live = sys.stderr.isatty() and os.environ.get("TERM") != "dumb"
         self.color = self.live and "NO_COLOR" not in os.environ
         self.active = False
 
     def message(self, message, *, color=None):
+        """Clear the live line and print safe text under the output lock."""
         message = visible_text(message)
         with _OUTPUT_LOCK:
             self.clear()
@@ -27,6 +32,7 @@ class TerminalProgress:
             print(message, file=sys.stderr, flush=True)
 
     def draw(self, message, *, color="36"):
+        """Replace the live progress line when stderr is a terminal."""
         if self.live:
             with _OUTPUT_LOCK:
                 width = shutil.get_terminal_size().columns
@@ -37,12 +43,14 @@ class TerminalProgress:
                 self.active = True
 
     def clear(self):
+        """Clear this display's active terminal line under the output lock."""
         with _OUTPUT_LOCK:
             if self.active:
                 print("\r\x1b[K", end="", file=sys.stderr, flush=True)
                 self.active = False
 
     def batch(self, stage, done, total, latest, workers):
+        """Show capture progress without writing animation to piped logs."""
         percent = done * 100 // total
         message = f"{stage}  {percent:3}%  {done}/{total} pages"
         if done != total:
@@ -62,6 +70,7 @@ class TerminalProgress:
 
     @contextmanager
     def waiting(self, message):
+        """Show elapsed work time and stop the spinner on exit or failure."""
         if not self.live:
             self.message(message)
             yield
@@ -85,3 +94,8 @@ class TerminalProgress:
             stop.set()
             thread.join()
             self.clear()
+
+
+def progress(message, *, color="36"):
+    """Write one safe progress message on stderr."""
+    TerminalProgress().message(message, color=color)

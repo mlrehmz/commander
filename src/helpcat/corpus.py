@@ -11,6 +11,10 @@ SPLITS = {"train", "dev", "familiar_test", "cobra_test", "clap_test"}
 
 
 def load_manifest(path, *, splits=("train", "dev"), manifest_bytes=None):
+    """Load selected data only after checking manifest and source hashes.
+
+    Validate split metadata for every entry, but keep unselected payloads
+    closed. When supplied, manifest_bytes is the exact snapshot to parse."""
     path = Path(path)
     if manifest_bytes is None:
         manifest_bytes = path.read_bytes()
@@ -137,6 +141,7 @@ def load_manifest(path, *, splits=("train", "dev"), manifest_bytes=None):
 
 
 def require_full_corpus(data):
+    """Reject a manifest that lacks the registered real-project split sizes."""
     expected = {"train": 36, "dev": 12, "familiar_test": 12, "cobra_test": 20, "clap_test": 20}
     for split, count in expected.items():
         projects = {

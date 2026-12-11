@@ -16,6 +16,7 @@ class RulesOptionBackstop:
         self.score = score
 
     def predict(self, lines):
+        """Use rules for supported option labels and retain other model labels."""
         learned = self.tagger.predict(lines)
         rules = self.rules.predict(lines)
         if len(learned) != len(lines) or len(rules) != len(lines):

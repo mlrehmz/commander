@@ -40,6 +40,7 @@ def _read_file_bounded(path, limit, label):
 
 
 def query(catalog, spelling):
+    """Return one flag record from a valid catalog, or raise ValueError."""
     validate_catalog(catalog)
     records = [f for f in catalog["flags"] if spelling in [a["value"] for a in f["aliases"]]]
     return {
@@ -49,6 +50,7 @@ def query(catalog, spelling):
 
 
 def main(argv=None):
+    """Parse supplied help or query a saved catalog; return an exit code."""
     parser = argparse.ArgumentParser(prog="helpcat")
     sub = parser.add_subparsers(dest="operation", required=True)
     parse = sub.add_parser("parse")

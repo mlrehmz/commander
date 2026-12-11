@@ -39,6 +39,7 @@ def _option_summary(projects):
 
 
 def option_summary(rows):
+    """Return pooled counts and supported precision and recall values."""
     return _option_summary(_project_counts(rows))
 
 
@@ -124,6 +125,7 @@ def field_metrics(reference, prediction):
 
 
 def field_summary(rows):
+    """Return per-field totals while keeping unsupported rates explicit."""
     fields = {}
     for field in FIELDS:
         counts = {key: sum(row["fields"][field][key] for row in rows) for key in FIELD_COUNTS}

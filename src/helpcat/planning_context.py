@@ -4,24 +4,27 @@ from collections import Counter
 from dataclasses import dataclass
 import re
 
-from .invocations import (
-    OPTIONAL_FILE,
+from .command_forms import OPTIONAL_FILE, terms
+from .invocations import possible_variants
+from .command_matching import (
     explicit_options,
     inferred_options,
     model_catalog,
-    possible_variants,
-    terms,
 )
 
 QUOTED_VALUE = re.compile(r"""(?<!\w)(?:"([^"\n]*)"|'([^'\n]*)')""")
 
 
 def literal_count(request, value):
+    """Count exact user input mentions outside longer words and paths."""
     matcher = rf"""(?<![^\s"'`“]){re.escape(value)}(?=$|[\s"'`”]|[,.!?](?=\s|$))"""
     return sum(1 for _ in re.finditer(matcher, request))
 
 
 def sed_replacement(request):
+    """Build the supported literal sed substitution from the request.
+
+    Escape dots and replacement markers so user text keeps its meaning."""
     match = re.search(
         r"\breplace\s+(?:every|all)\s+occurrences?\s+of\s+([\w.-]+)\s+"
         r"with\s+([\w.-]+)\s+in\s+(?:the\s+file\s+)?([\w./-]+)",
@@ -41,6 +44,7 @@ def sed_replacement(request):
 
 
 def check_paths(request, paths):
+    """Reject input values the user did not supply or repeated too often."""
     for path, uses in Counter(paths).items():
         mentions = literal_count(request, path)
         if not mentions:

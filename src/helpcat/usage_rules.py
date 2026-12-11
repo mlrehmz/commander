@@ -12,6 +12,7 @@ FLAG_TOKEN = re.compile(rf"(?<![\w-])(?:{FLAG})(?![\w-])")
 
 
 def optional_choices(usage):
+    """Read explicit option alternatives from a supported usage fragment."""
     lines = [text for _, _, text in usage]
     candidates = []
     depth = 0

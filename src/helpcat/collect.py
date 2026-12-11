@@ -16,6 +16,9 @@ import uuid
 
 def build_command(runtime, image, command, *, name=None):
     # Only the reviewed plan supplies argv; captured help is never executable input.
+    """Build bounded container argv from a reviewed capture plan.
+
+    Reject a mutable image reference or an unsafe runtime before capture."""
     if not re.fullmatch(r"(?:sha256:|[^\s]+@sha256:)[a-f0-9]{64}", image):
         raise ValueError("collection image requires an immutable digest")
     if not command or any(not isinstance(arg, str) or "\0" in arg for arg in command):
@@ -50,6 +53,9 @@ def build_command(runtime, image, command, *, name=None):
 
 
 def bounded_run(argv, *, timeout=20.0, max_bytes=1048576):
+    """Run argv with time and output limits and return its result.
+
+    The caller owns any container cleanup after timeout or failed capture."""
     if timeout <= 0 or max_bytes <= 0:
         raise ValueError("capture limits must be positive")
     started = time.monotonic()
@@ -104,6 +110,9 @@ def bounded_run(argv, *, timeout=20.0, max_bytes=1048576):
 
 
 def atomic_write(path, content):
+    """Write bytes beside the destination, then replace it in one step.
+
+    Remove the temporary file if the write fails."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -123,6 +132,10 @@ def atomic_write(path, content):
 
 
 def collect(plan, *, runtime="podman", output="corpus/intake"):
+    """Run planned captures and write their bytes and receipts.
+
+    Keep successful output tied to its hash. Reject a conflicting repeated
+    capture. Remove each container when its attempt ends."""
     from .core import canonicalize
 
     root = Path(output)
@@ -216,6 +229,7 @@ def collect(plan, *, runtime="podman", output="corpus/intake"):
 
 
 def main(argv=None):
+    """Read a capture plan and report capture or validation failures."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--plan", required=True)
     parser.add_argument("--runtime", choices=["podman", "docker"], default="podman")

@@ -9,6 +9,9 @@ from .core import LABELS, canonicalize, validate_catalog
 
 
 def annotation_packet(text, command_path, *, annotator, producer):
+    """Create an empty annotation packet tied to the source hash.
+
+    The caller must fill labels and reference records. No model runs here."""
     if not annotator or producer not in ("agent", "human"):
         raise ValueError("annotation identity and producer are required")
     source = canonicalize(text)
@@ -28,6 +31,9 @@ def annotation_packet(text, command_path, *, annotator, producer):
 
 
 def validate_pass(packet):
+    """Return the packet after checking its identity, source, and records.
+
+    Raise ValueError for missing labels or changed source evidence."""
     if packet.get("annotation_version") != 1:
         raise ValueError("unsupported annotation version")
     if not packet.get("annotator") or packet.get("producer") not in ("agent", "human"):
@@ -52,6 +58,9 @@ def validate_pass(packet):
 
 
 def compare_passes(primary, blind):
+    """Compare two completed passes without choosing a winning value.
+
+    The blind pass must use a different identity and the same source."""
     validate_pass(primary)
     validate_pass(blind)
     if not blind.get("blind") or primary["annotator"] == blind["annotator"]:
@@ -83,6 +92,7 @@ def compare_passes(primary, blind):
 
 
 def main(argv=None):
+    """Prepare a packet or print disagreements between two passes."""
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="operation", required=True)
     prepare = sub.add_parser("prepare")
