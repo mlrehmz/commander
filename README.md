@@ -4,7 +4,7 @@ Commander turns supported plain language requests into terminal commands and sho
 local help behind each suggestion. You can preview the command and check its options
 before deciding whether to run it.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Docker preview](docs/DOCKER.md) · [Research scope and limitations](#research-scope-and-limitations) · [Docs](#documentation)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Docker preview](docs/DOCKER.md) · [CI checks](docs/CI.md) · [Research scope and limitations](#research-scope-and-limitations) · [Docs](#documentation)
 
 ## Quick start
 
@@ -51,6 +51,7 @@ corpus fixture is synthetic. See the [comparison report](docs/COMPARISON.md) and
 ## Documentation
 
 - [Commander guide](docs/COMMANDER.md) for supported Git and Docker examples, cache management, and local model setup.
+- [Continuous integration](docs/CI.md) for the GitLab pipeline and local checks.
 - [Documentation index](docs/README.md) for the catalog format, collection and research methods.
 - [Reproduction and checks](#reproduction-and-checks) for maintainers.
 

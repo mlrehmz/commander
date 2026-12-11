@@ -8,6 +8,7 @@ dist/
 artifacts/
 
 .helpcat-cache/
+/.gitlab-ci-local/
 # Local research data and generated evaluation artifacts are excluded.
 .helpcat-heldout/
 

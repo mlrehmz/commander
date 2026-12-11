@@ -10,13 +10,19 @@ run() {
         --security-opt=no-new-privileges --memory=128m --cpus=1 --pids-limit=32 "$@"
 }
 
+run_python() {
+    docker run --rm -i --network=none --read-only --cap-drop=ALL \
+        --security-opt=no-new-privileges --memory=128m --cpus=1 --pids-limit=32 \
+        --entrypoint /opt/commander/bin/python "$image" -I -B -c "$1"
+}
+
 reject() {
     status=0
     run "$@" > "$scratch/rejected" 2>&1 || status=$?
     [ "$status" -eq 2 ] || { cat "$scratch/rejected" >&2; return 1; }
 }
 
-docker image inspect "$image" | python3 -c '
+docker image inspect "$image" | run_python '
 import json, sys
 config = json.load(sys.stdin)[0]["Config"]
 assert config["User"] == "65532:65532", config["User"]
@@ -28,19 +34,18 @@ grep -Fx 'Bundled help:' "$scratch/git-preview"
 run "$image" preview 'List all containers' > "$scratch/docker-preview"
 grep -Fx 'docker container ls --all' "$scratch/docker-preview"
 run -i "$image" parse --command helpecho < examples/demo-help.txt > "$scratch/catalog"
-python3 - "$scratch/catalog" <<'PY'
+run_python '
 import json
-from pathlib import Path
 import sys
 
-catalog = json.loads(Path(sys.argv[1]).read_text())
+catalog = json.load(sys.stdin)
 assert catalog["status"] == "ok"
 assert any(alias["value"] == "--output" for flag in catalog["flags"] for alias in flag["aliases"])
-PY
+' < "$scratch/catalog"
 reject "$image" run 'List all containers'
 reject "$image" preview 'Commit every change'
 reject "$image" parse --command demo /etc/passwd
-python3 -c 'import sys; sys.stdout.buffer.write(b"a" * (1024 * 1024 + 1))' > "$scratch/oversize"
+run_python 'import sys; sys.stdout.buffer.write(b"a" * (1024 * 1024 + 1))' > "$scratch/oversize"
 reject -i "$image" parse --command demo < "$scratch/oversize"
 grep -F 'exceeds 1 MiB' "$scratch/rejected"
 run --entrypoint /opt/commander/bin/python "$image" -B -c '

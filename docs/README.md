@@ -13,6 +13,7 @@ For a quick overview, start with the [project README](../README.md), then see th
 
 - [Terminal assistant, indexed-help cache, and command review flow](COMMANDER.md)
 - [Exact model prompts and catalog context selection](MODEL_PROMPTS.md)
+- [GitLab CI pipeline and local checks](CI.md)
 - [Source modules and their responsibilities](../src/helpcat/README.md)
 
 ## Understand the design and research

@@ -1,0 +1,60 @@
+stages:
+  - verify
+  - container
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+deterministic:
+  stage: verify
+  image:
+    name: ghcr.io/astral-sh/uv:0.13.13-python3.13-trixie
+    entrypoint: [""]
+  variables:
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+  cache:
+    key:
+      files:
+        - uv.lock
+    paths:
+      - .uv-cache/
+  script:
+    - |
+      uv sync --locked --no-dev
+      uv run --locked --no-dev helpcat --help
+      uv run --locked --no-dev helpcat parse examples/demo-help.txt --command helpecho > "$CI_PROJECT_DIR/demo-catalog.json"
+      uv run --locked --no-dev helpcat query "$CI_PROJECT_DIR/demo-catalog.json" --flag=--output
+      uv run --locked --no-dev cmd --help
+      uv build --out-dir "$CI_PROJECT_DIR/dist"
+      UV_PROJECT_ENVIRONMENT="$CI_PROJECT_DIR/wheel-env" uv sync --locked --no-dev --no-install-project --python 3.13
+      uv pip install --python "$CI_PROJECT_DIR/wheel-env/bin/python" --no-deps "$CI_PROJECT_DIR/dist/"*.whl
+      "$CI_PROJECT_DIR/wheel-env/bin/helpcat" parse examples/demo-help.txt --command helpecho > "$CI_PROJECT_DIR/wheel-catalog.json"
+      "$CI_PROJECT_DIR/wheel-env/bin/helpcat" query "$CI_PROJECT_DIR/wheel-catalog.json" --flag=--output
+      "$CI_PROJECT_DIR/wheel-env/bin/cmd" --help
+      "$CI_PROJECT_DIR/wheel-env/bin/commander" --help
+      uv sync --locked --group dev --no-group research --no-group neural
+      uv run --locked --group dev ruff check src tests collection/*.py collection/expansion/prepare_dataset.py collection/expansion/prepare_experiment_manifest.py collection/expansion/evaluate_dev.py collection/expansion/calibrate_dev.py collection/expansion/cv_rules_backstop.py collection/expansion/benchmark_dev.py
+      uv run --locked --group dev ruff format --check src tests collection/*.py collection/expansion/prepare_dataset.py collection/expansion/prepare_experiment_manifest.py collection/expansion/evaluate_dev.py collection/expansion/calibrate_dev.py collection/expansion/cv_rules_backstop.py collection/expansion/benchmark_dev.py
+      uv run --locked --group dev pytest -q tests/test_contract.py tests/test_parse.py tests/test_audit.py tests/test_cli.py tests/test_experiment.py tests/test_features.py tests/test_collection.py
+      uv run --locked --group dev pytest -q tests/test_commander_http.py tests/test_commander_index.py tests/test_docker_lifecycle.py tests/test_invocations.py tests/test_usage_rules.py
+
+container:
+  stage: container
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+  script:
+    - docker info
+    - docker build --tag commander:ci .
+    - sh tests/check-container.sh commander:ci
